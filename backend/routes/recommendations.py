@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_camel
 
 from models.ingredient import Ingredient
+from models.recipe import Recipe
 from models.recipe_data import recipe_to_json
 from models.recipe_query import RecipeQuery
 from services.recommendationService import RecommendationService
@@ -31,6 +32,7 @@ class GenerationRequest(BaseModel):
     filters: GenerationFilters | None = None
     servings: int | None = Field(default=None, ge=1)
     exclude: list[str] | None = None
+    shown_recipe_ids: list[str] | None = Field(default=None, alias="shownRecipeIds")
 
 
 class RecommendationController:
@@ -38,6 +40,12 @@ class RecommendationController:
         self._recommendations = recommendations
         self.blueprint = Blueprint("recommendations", __name__)
         self.blueprint.post("/generate")(self.generate)
+
+    def generate_recipes(self, query: RecipeQuery) -> list[Recipe]:
+        return self._recommendations.generate_recipes(query)
+
+    def regenerate_recipes(self, query: RecipeQuery, shown: list[Recipe]) -> list[Recipe]:
+        return self._recommendations.regenerate_recipes(query, shown)
 
     def generate(self) -> Response | tuple[Response, int]:
         body = request.get_data() if request.is_json else b""
@@ -54,13 +62,20 @@ class RecommendationController:
 
         ingredients = [Ingredient("", name, "", 0.0, "") for name in names]
         settings = data.filters.model_dump(by_alias=True, exclude_none=True) if data.filters else {}
-        query = RecipeQuery(ingredients, [], data.servings or 2, generation_settings=settings)
+        query = RecipeQuery(
+            ingredients,
+            [],
+            data.servings or 2,
+            generation_settings=settings,
+            excluded_titles=tuple(data.exclude or ()),
+        )
 
         try:
-            if data.exclude:
-                recipes = self._recommendations.regenerate_recipes(query, data.exclude)
+            if data.shown_recipe_ids:
+                shown = self._recommendations.find_shown_recipes(data.shown_recipe_ids)
+                recipes = self.regenerate_recipes(query, shown)
             else:
-                recipes = self._recommendations.generate_recipes(query)
+                recipes = self.generate_recipes(query)
         except RecipeGenerationError as error:
             return jsonify({"error": str(error)}), 500
         return jsonify({"recipes": [recipe_to_json(recipe) for recipe in recipes]})

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from models.ingredient import Ingredient
@@ -17,13 +16,13 @@ class OllamaRecipeGenerator(RecipeGenerator):
     def __init__(self, client: OllamaClient) -> None:
         self._client = client
 
-    def generate_recipes(self, query: RecipeQuery, excluded_titles: Sequence[str] = ()) -> list[Recipe]:
+    def generate_recipes(self, query: RecipeQuery) -> list[Recipe]:
         try:
             results = self._client.generate({
                 "ingredients": [ingredient.name for ingredient in query.ingredients],
                 "filters": query.generation_settings,
                 "servings": query.portion_size,
-                "exclude": list(excluded_titles),
+                "exclude": list(query.excluded_titles),
             })
         except OllamaError as error:
             raise RecipeGenerationError(str(error)) from error

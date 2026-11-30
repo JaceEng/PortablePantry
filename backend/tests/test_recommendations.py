@@ -55,10 +55,56 @@ def test_generated_recipe_is_available_from_details(
     assert ("Do not repeat these recipes: Roast Chicken." in prompt) == bool(excluded_titles)
 
 
+@pytest.mark.parametrize("shown_recipe_is_stored", [True, False])
+def test_regeneration_uses_shown_recipes_and_saves_new_details(
+    client: FlaskClient, monkeypatch: pytest.MonkeyPatch, shown_recipe_is_stored: bool,
+) -> None:
+    prompts: list[str] = []
+    titles = iter(["Roast Chicken", "Garlic Chicken"])
+
+    def fake_reply(_client: OllamaClient, payload: dict) -> str:
+        prompts.append(payload["messages"][1]["content"])
+        return json.dumps({"recipes": [{
+            "title": next(titles),
+            "description": "A quick dinner.",
+            "foodCategory": "Stir-fry",
+            "servings": 4,
+            "calories": 450,
+            "difficulty": 1,
+            "spiceLevel": 1,
+            "ingredients": [{"name": "Chicken", "quantity": 500, "unit": "g"}],
+            "steps": [{"stepNumber": 1, "instructionText": "Cook the chicken."}],
+        }]})
+
+    monkeypatch.setattr(OllamaClient, "_stream_reply", fake_reply)
+    query = {"ingredients": ["chicken"], "servings": 4}
+    first = client.post("/api/recipes/generate", json=query)
+    assert first.status_code == 200
+    shown, = first.json["recipes"]
+
+    request = {
+        **query,
+        "shownRecipeIds": [shown["id"]] if shown_recipe_is_stored else ["missing-recipe"],
+    }
+    if not shown_recipe_is_stored:
+        request["exclude"] = [shown["title"]]
+
+    second = client.post("/api/recipes/generate", json=request)
+    assert second.status_code == 200
+    generated, = second.json["recipes"]
+    assert generated["id"] != shown["id"]
+    assert "Do not repeat" not in prompts[0]
+    assert "Do not repeat these recipes: Roast Chicken." in prompts[1]
+    assert "4 servings" in prompts[1]
+    detail = client.get(f"/api/recipes/{generated['id']}")
+    assert detail.status_code == 200 and detail.json == generated
+
+
 @pytest.mark.parametrize("body", [
     {"ingredients": [" "]},
     ["chicken"],
     {"ingredients": ["chicken"], "filters": {"allergies": "eggs"}},
+    {"ingredients": ["chicken"], "shownRecipeIds": [1]},
 ])
 def test_invalid_generation_input_returns_json_error(client: FlaskClient, body: object) -> None:
     result = client.post("/api/recipes/generate", json=body)

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -15,5 +14,5 @@ class RecipeGenerationError(Exception):
 
 class RecipeGenerator(ABC):
     @abstractmethod
-    def generate_recipes(self, query: RecipeQuery, excluded_titles: Sequence[str] = ()) -> list[Recipe]:
+    def generate_recipes(self, query: RecipeQuery) -> list[Recipe]:
         """Generate recipes using the query and avoid the excluded titles."""

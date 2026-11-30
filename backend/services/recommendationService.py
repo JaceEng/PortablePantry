@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -21,12 +20,15 @@ class RecommendationService:
         self._recipe_repository = recipe_repository
 
     def generate_recipes(self, query: RecipeQuery) -> list[Recipe]:
-        return self._generate_and_save(query, ())
-
-    def regenerate_recipes(self, query: RecipeQuery, shown_titles: Sequence[str]) -> list[Recipe]:
-        return self._generate_and_save(query, shown_titles)
-
-    def _generate_and_save(self, query: RecipeQuery, excluded_titles: Sequence[str]) -> list[Recipe]:
-        recipes = self._generator.generate_recipes(query, excluded_titles)
+        recipes = self._generator.generate_recipes(query)
         self._recipe_repository.save_all(recipes)
         return recipes
+
+    def regenerate_recipes(self, query: RecipeQuery, shown: list[Recipe]) -> list[Recipe]:
+        titles = [recipe.title for recipe in shown]
+        excluded_titles = tuple(dict.fromkeys((*query.excluded_titles, *titles)))
+        return self.generate_recipes(query.with_excluded_titles(excluded_titles))
+
+    def find_shown_recipes(self, recipe_ids: list[str]) -> list[Recipe]:
+        matches = map(self._recipe_repository.find_by_id, dict.fromkeys(recipe_ids))
+        return [recipe for recipe in matches if recipe is not None]

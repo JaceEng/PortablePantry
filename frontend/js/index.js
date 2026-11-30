@@ -26,15 +26,29 @@ function restoreChecks(root, name, values) {
 
 /** What gets sent to /api/recipes/generate. */
 class RecipeQuery {
-  constructor({ ingredients, filters, servings, exclude = [] }) {
+  constructor({ ingredients, filters, servings, exclude = [], shownRecipeIds = [] }) {
     this.ingredients = ingredients;
     this.filters = filters;
     this.servings = servings;
     this.exclude = exclude;
+    this.shownRecipeIds = shownRecipeIds;
   }
-  withExclude(titles) { return new RecipeQuery({ ...this, exclude: titles }); }
+  withShownRecipes(recipes) {
+    return new RecipeQuery({
+      ...this,
+      shownRecipeIds: recipes.map((recipe) => recipe.id).filter(Boolean),
+      // Keep the visible titles available if a local server has lost its cached recipes.
+      exclude: recipes.map((recipe) => recipe.title).filter(Boolean)
+    });
+  }
   toJSON() {
-    return { ingredients: this.ingredients, filters: this.filters, servings: this.servings, exclude: this.exclude };
+    return {
+      ingredients: this.ingredients,
+      filters: this.filters,
+      servings: this.servings,
+      exclude: this.exclude,
+      shownRecipeIds: this.shownRecipeIds
+    };
   }
 }
 
@@ -449,7 +463,6 @@ class ResultsView {
     this.#els.grid.replaceChildren(...recipes.map((recipe) => new RecipeCard(recipe).element()));
     this.status(recipes.length ? "" : emptyMessage);
   }
-  get shownTitles() { return [...this.#els.grid.querySelectorAll("h3")].map((h) => h.textContent); }
   setBusy(busy) {
     this.#els.generate.disabled = busy;
     this.#els.regenerate.disabled = busy;
@@ -717,7 +730,8 @@ class PantryApp {
   }
 
   #regenerate() {
-    if (this.#lastQuery) this.#generate(this.#lastQuery.withExclude(this.#results.shownTitles));
+    const view = this.#results.view;
+    if (this.#lastQuery && view?.canRegenerate) this.#generate(this.#lastQuery.withShownRecipes(view.recipes));
   }
 
   /** Searches TheMealDB. Uses the search box (comma-separated), or the ingredient list if it is empty. */
