@@ -61,9 +61,13 @@ This is a class project for IT 326 (Team A) and is not intended for public relea
    ```bash
    cp .env.example .env
    ```
-   You need `SUPABASE_URL`, `SUPABASE_KEY`, and `FLASK_SECRET_KEY`. Never commit this file.
+   Set `SUPABASE_URL`, `SUPABASE_KEY`, and `FLASK_SECRET_KEY`. Use a Supabase secret key or the legacy service-role key for `SUPABASE_KEY` and keep it in the backend's untracked `.env`. Guest development can leave the Supabase settings blank and use the in-memory recipe store. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
 
-4. **Download the Ollama model**
+4. **Set up recipe persistence**
+
+   Apply [the recipe migration](supabase/migrations/20261129000000_portable_recipes.sql) in the team's Supabase project before running Flask with Supabase configured. It creates `public.portable_recipes`, whose text primary key is the ID returned by the existing recipe routes.
+
+5. **Download the Ollama model**
    ```bash
    ollama pull llama3.1
    ```
@@ -85,7 +89,13 @@ From the `backend` folder with the virtual environment active:
 ```bash
 pytest
 ```
-Tests mock the Ollama client, so no model needs to be running.
+Tests use mock Ollama and Supabase responses, so they run without credentials or a model.
+
+## Adding a repository
+
+Give each new repository a constructor that takes `DatabaseManager`. Pass that constructor to `SupabasePersistenceFactory` in `app.py` using the matching argument, such as `pantry_repository_builder=PantryRepository`. Call `create_pantry_repository()` and pass the repository to its service. This gives all repositories the same server-side client.
+
+Use the shared client for repository queries. Use a request-scoped Auth client for sign-in and sign-out so user sessions do not change the shared database client's credentials.
 
 ## Team
 

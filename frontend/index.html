@@ -64,7 +64,7 @@
   <!-- 3. App -->
   <div id="app" hidden>
     <header class="nav">
-      <h1>Portable Pantry</h1>
+      <h1><a href="index.html" aria-label="Portable Pantry home">Portable Pantry</a></h1>
       <div class="search">
         <input type="text" id="searchInput" placeholder="Search by ingredients, e.g. chicken, garlic" aria-label="Search recipes by ingredients">
         <button id="searchBtn" class="ghost">Search</button>
@@ -75,22 +75,24 @@
       </div>
     </header>
 
-    <main>
-      <div class="sidebar">
-        <section class="panel" id="ingredientsPanel">
-          <h2>Your ingredients <span class="badge" id="ingredientCount"></span></h2>
-          <p class="hint">Type what you have on hand, then press Enter.</p>
-          <div class="row">
-            <input type="text" id="ingredientInput" placeholder="e.g. eggs" aria-label="Ingredient">
-            <button id="addIngredientBtn">Add</button>
-          </div>
-          <ul id="ingredientList"></ul>
-          <p id="ingredientEmpty">No ingredients yet. Add at least one to generate recipes.</p>
-        </section>
+    <main class="recipe-workspace">
+      <section class="panel" id="ingredientsPanel">
+        <h2>Your ingredients <span class="badge" id="ingredientCount"></span></h2>
+        <p class="hint">Add what you have on hand. Separate multiple ingredients with commas.</p>
+        <form class="row" id="ingredientForm">
+          <input type="text" id="ingredientInput" placeholder="e.g. chicken, garlic" aria-label="Ingredients">
+          <button id="addIngredientBtn" type="submit">Add</button>
+        </form>
+        <p id="ingredientStatus" role="status" hidden></p>
+        <ul id="ingredientList"></ul>
+        <p id="ingredientEmpty">No ingredients yet.</p>
+        <button id="searchListBtn" type="button" class="ghost" disabled>Find recipes</button>
+      </section>
 
+      <aside class="sidebar recipe-filters" aria-label="AI recipe filters">
         <section class="panel" id="filtersPanel">
-          <h2>Filters</h2>
-          <p class="hint">These shape AI-generated recipes. Search results get their own filters after you search.</p>
+          <h2>AI recipe filters</h2>
+          <p class="hint">Choose how you want Ollama to generate recipes.</p>
           <div class="grid">
             <label>Servings<input type="number" id="servings" min="1" value="2"></label>
             <label>Cook method<select id="cookMethod"></select></label>
@@ -113,13 +115,12 @@
           </details>
           <div class="actions">
             <button id="generateBtn">Generate recipes</button>
-            <button id="searchListBtn" type="button" class="ghost">Find recipes</button>
             <button id="clearFiltersBtn" type="button" class="ghost">Clear</button>
           </div>
         </section>
-      </div>
+      </aside>
 
-      <div>
+      <div class="recipe-results">
         <section class="block" id="recommendedPanel" hidden>
           <div class="results-head"><h2>Recommended for you</h2></div>
           <div id="recommended" class="rec-row"></div>
@@ -143,13 +144,16 @@
             <div class="refine-group">
               <label class="refine-label" for="refineMissing">Missing</label>
               <select id="refineMissing" class="refine-select">
-                <option value="">Any number of ingredients I don't have</option>
-                <option value="0">None: I have everything</option>
-                <option value="1">At most 1 ingredient I don't have</option>
-                <option value="2">At most 2 ingredients I don't have</option>
-                <option value="3">At most 3 ingredients I don't have</option>
-                <option value="5">At most 5 ingredients I don't have</option>
+                <option value="">Any number</option>
+                <option value="0">0 missing</option>
+                <option value="3">At most 3</option>
+                <option value="6">At most 6</option>
+                <option value="custom">Custom limit</option>
               </select>
+            </div>
+            <div class="refine-group" id="refineCustomLimit" hidden>
+              <label class="refine-label" for="refineCustomMissing">Max missing</label>
+              <input type="number" id="refineCustomMissing" class="refine-select" min="0" step="1" placeholder="e.g. 8">
             </div>
           </section>
           <div id="results"></div>

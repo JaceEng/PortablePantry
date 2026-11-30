@@ -16,6 +16,12 @@ const OPTIONS = Object.freeze({
 
 const $ = (id) => document.getElementById(id);
 
+function restoreChecks(root, name, values) {
+  root.querySelectorAll(`input[name="${name}"]`).forEach((input) => {
+    input.checked = values.includes(input.value);
+  });
+}
+
 /* ---------- Data ---------- */
 
 /** What gets sent to /api/recipes/generate. */
@@ -57,32 +63,76 @@ class RecipeCard {
   constructor(recipe) { this.#r = recipe; }
 
   #dots() {
-    const level = Math.min(4, Math.max(0, Number(this.#r.difficulty) || 0));
-    if (!level) return "";
-    return `<span class="dots" title="Difficulty ${level} of 4">${"<i class='on'></i>".repeat(level)}${"<i></i>".repeat(4 - level)}</span>`;
+    const level = Math.min(4, Math.max(0, Math.trunc(Number(this.#r.difficulty)) || 0));
+    if (!level) return null;
+    const dots = document.createElement("span");
+    dots.className = "dots";
+    dots.title = `Difficulty ${level} of 4`;
+    for (let index = 0; index < 4; index++) {
+      const dot = document.createElement("i");
+      dot.classList.toggle("on", index < level);
+      dots.append(dot);
+    }
+    return dots;
   }
 
-  html() {
-    const r = this.#r, e = Html.escape;
-    const label = e(r.cuisine || r.mealType || r.foodCategory || "Recipe");
-    // Searched recipes (TheMealDB) have a photo; AI-generated ones get the colored band.
-    const top = r.imageUrl
-      ? `<div class="recipe-photo"><img src="${e(r.imageUrl)}" alt="" loading="lazy"><span>${label}</span></div>`
-      : `<div class="recipe-top">${label}</div>`;
-    return `
-      <article class="recipe">
-        ${top}
-        <div class="recipe-body">
-          <h3>${e(r.title || "Untitled recipe")}</h3>
-          <p class="desc">${e(r.description)}</p>
-          <div class="facts">
-            ${r.cookTime ? `<span>${e(String(r.cookTime))} min</span>` : ""}
-            ${r.calories ? `<span>~${e(String(r.calories))} cal</span>` : ""}
-            ${this.#dots()}
-          </div>
-          ${r.id ? `<a class="btn small" href="recipe.html?id=${encodeURIComponent(r.id)}">View recipe</a>` : ""}
-        </div>
-      </article>`;
+  element() {
+    const r = this.#r;
+    const card = document.createElement("article");
+    card.className = "recipe";
+
+    const recipeHref = r.id ? `recipe.html?id=${encodeURIComponent(r.id)}` : null;
+    const titleText = r.title || "Untitled recipe";
+    const imageUrl = recipeImageUrl(r.imageUrl);
+    const header = document.createElement(imageUrl && recipeHref ? "a" : "div");
+    const label = r.cuisine || r.mealType || r.foodCategory || "Recipe";
+    header.className = imageUrl ? "recipe-photo" : "recipe-top";
+    if (imageUrl) {
+      if (recipeHref) {
+        header.href = recipeHref;
+        header.setAttribute("aria-label", `View ${titleText}`);
+      }
+      const photo = document.createElement("img");
+      photo.src = imageUrl;
+      photo.alt = "";
+      photo.loading = "lazy";
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      header.append(photo, caption);
+    } else {
+      header.textContent = label;
+    }
+
+    const body = document.createElement("div");
+    body.className = "recipe-body";
+    const title = document.createElement("h3");
+    title.textContent = titleText;
+    const description = document.createElement("p");
+    description.className = "desc";
+    description.textContent = r.description ?? "";
+    const facts = document.createElement("div");
+    facts.className = "facts";
+    const labels = [
+      r.cookTime ? `${r.cookTime} min` : "",
+      r.calories ? `~${r.calories} cal` : ""
+    ];
+    for (const text of labels.filter(Boolean)) {
+      const fact = document.createElement("span");
+      fact.textContent = text;
+      facts.append(fact);
+    }
+    const dots = this.#dots();
+    if (dots) facts.append(dots);
+    body.append(title, description, facts);
+    if (recipeHref) {
+      const link = document.createElement("a");
+      link.className = "btn small";
+      link.href = recipeHref;
+      link.textContent = "View recipe";
+      body.append(link);
+    }
+    card.append(header, body);
+    return card;
   }
 }
 
@@ -93,26 +143,24 @@ class IngredientList {
 
   constructor(els) {
     this.#els = els;
-    els.addBtn.addEventListener("click", () => this.#submit());
-    els.input.addEventListener("keydown", (e) => { if (e.key === "Enter") this.#submit(); });
+    els.form.addEventListener("submit", (event) => this.#submit(event));
+    els.input.addEventListener("input", () => this.#status());
     els.list.addEventListener("click", (e) => this.#onClick(e));
     this.render();
   }
 
   get items() { return [...this.#items]; }
 
+  restore(items) {
+    this.#items = [...items];
+    this.render();
+  }
+
   #clean(raw) { return raw.trim().replace(/\s+/g, " "); }
   #exists(value, except = -1) {
     return this.#items.some((x, i) => i !== except && x.toLowerCase() === value.toLowerCase());
   }
 
-  add(raw) {
-    const value = this.#clean(raw);
-    if (!value || this.#exists(value)) return false;
-    this.#items.push(value);
-    this.render();
-    return true;
-  }
   rename(index, raw) {
     const value = this.#clean(raw);
     if (value && !this.#exists(value, index)) this.#items[index] = value;
@@ -120,15 +168,34 @@ class IngredientList {
   }
   remove(index) { this.#items.splice(index, 1); this.render(); }
 
-  #submit() {
-    this.add(this.#els.input.value);
+  #status(message = "") {
+    this.#els.status.textContent = message;
+    this.#els.status.hidden = !message;
+  }
+
+  #submit(event) {
+    event.preventDefault();
+    const names = this.#els.input.value.split(",").map((name) => this.#clean(name)).filter(Boolean);
+    if (!names.length) return this.#status("Enter at least one ingredient.");
+
+    const previousCount = this.#items.length;
+    for (const name of names) {
+      if (!this.#exists(name)) this.#items.push(name);
+    }
+    if (this.#items.length === previousCount) {
+      return this.#status("These ingredients are already on your list.");
+    }
+
     this.#els.input.value = "";
+    this.#status();
+    this.render();
     this.#els.input.focus();
   }
 
   #onClick(event) {
     const button = event.target.closest("button");
     if (!button) return;
+    this.#status();
     const index = Number(button.dataset.index);
     if (button.dataset.action === "remove") this.remove(index);
     if (button.dataset.action === "edit") this.#startEdit(button, index);
@@ -157,13 +224,32 @@ class IngredientList {
   }
 
   render() {
-    const e = Html.escape;
-    this.#els.list.innerHTML = this.#items.map((name, i) => `
-      <li class="chip">
-        <button type="button" class="chip-text" data-action="edit" data-index="${i}" title="Click to edit">${e(name)}</button>
-        <button type="button" class="chip-x" data-action="remove" data-index="${i}" aria-label="Remove ${e(name)}">&times;</button>
-      </li>`).join("");
+    const chips = this.#items.map((name, index) => {
+      const chip = document.createElement("li");
+      chip.className = "chip";
+
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "chip-text";
+      edit.dataset.action = "edit";
+      edit.dataset.index = String(index);
+      edit.title = "Click to edit";
+      edit.textContent = name;
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "chip-x";
+      remove.dataset.action = "remove";
+      remove.dataset.index = String(index);
+      remove.setAttribute("aria-label", `Remove ${name}`);
+      remove.textContent = "\u00d7";
+
+      chip.append(edit, remove);
+      return chip;
+    });
+    this.#els.list.replaceChildren(...chips);
     this.#els.empty.hidden = this.#items.length > 0;
+    this.#els.findBtn.disabled = this.#items.length === 0;
     this.#els.count.textContent = this.#items.length || "";
   }
 }
@@ -222,6 +308,16 @@ class FilterPanel {
     };
   }
 
+  restore(filters, servings) {
+    const values = { ...filters, difficulty: filters.maxDifficulty, servings };
+    for (const id of [...FilterPanel.SELECTS, ...FilterPanel.NUMBERS]) {
+      $(id).value = values[id] ?? "";
+    }
+    restoreChecks(this.#root, "allergy", filters.allergies);
+    restoreChecks(this.#root, "diet", filters.dietaryRestrictions);
+    this.#updateBadges();
+  }
+
   /** Returns a message if the filters don't make sense, otherwise null. */
   validate() {
     const { minCalories: lo, maxCalories: hi } = this.read();
@@ -238,7 +334,7 @@ class FilterPanel {
   }
 }
 
-/** Filters shown above search results, like a shopping site: search first, then narrow down. */
+/** Filters for search results: search first, then narrow down. */
 class RefinePanel {
   #els; #onChange;
 
@@ -247,14 +343,31 @@ class RefinePanel {
     this.#onChange = onChange;
     this.#fillChecks(els.allergies, OPTIONS.allergies, "refineAllergy");
     this.#fillChecks(els.diets, OPTIONS.diets, "refineDiet");
-    els.root.addEventListener("change", () => this.#onChange());
+    els.root.addEventListener("change", (event) => {
+      this.#updateCustomLimit();
+      if (els.missing.value === "custom") {
+        if (event.target === els.missing) els.customMissing.focus();
+        if (!els.customMissing.reportValidity()) return;
+      }
+      this.#onChange();
+    });
     els.clear.addEventListener("click", () => { this.reset(); this.#onChange(); });
   }
 
   #fillChecks(el, values, name) {
-    el.innerHTML = values
-      .map((v) => `<label><input type="checkbox" name="${name}" value="${Html.escape(v)}"><span>${Html.escape(v)}</span></label>`)
-      .join("");
+    el.replaceChildren(...values.map((value) => this.#checkbox(name, value, value)));
+  }
+
+  #checkbox(name, value, text) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.name = name;
+    input.value = value;
+    const caption = document.createElement("span");
+    caption.textContent = text;
+    label.append(input, caption);
+    return label;
   }
   #checked(name) {
     return [...this.#els.root.querySelectorAll(`input[name="${name}"]:checked`)].map((c) => c.value);
@@ -264,19 +377,36 @@ class RefinePanel {
   show(recipes) {
     const counts = new Map();
     recipes.forEach((r) => { if (r.foodCategory) counts.set(r.foodCategory, (counts.get(r.foodCategory) || 0) + 1); });
-    const e = Html.escape;
-    this.#els.categories.innerHTML = [...counts.entries()]
+    const categories = [...counts.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([name, n]) => `<label><input type="checkbox" name="refineCategory" value="${e(name)}"><span>${e(name)} (${n})</span></label>`)
-      .join("");
+      .map(([name, count]) => this.#checkbox("refineCategory", name, `${name} (${count})`));
+    this.#els.categories.replaceChildren(...categories);
+
     this.reset();
     this.#els.root.hidden = false;
   }
   hide() { this.#els.root.hidden = true; }
 
+  #updateCustomLimit() {
+    this.#els.customLimit.hidden = this.#els.missing.value !== "custom";
+  }
+
   reset() {
     this.#els.root.querySelectorAll("input[type=checkbox]").forEach((c) => (c.checked = false));
     this.#els.missing.value = "";
+    this.#els.customMissing.value = "";
+    this.#updateCustomLimit();
+  }
+
+  restore(filters) {
+    restoreChecks(this.#els.root, "refineCategory", filters.categories);
+    restoreChecks(this.#els.root, "refineAllergy", filters.allergies);
+    restoreChecks(this.#els.root, "refineDiet", filters.dietaryRestrictions);
+    const limit = filters.maxMissing === null ? "" : String(filters.maxMissing);
+    const preset = [...this.#els.missing.options].some((option) => option.value === limit);
+    this.#els.missing.value = preset ? limit : "custom";
+    this.#els.customMissing.value = preset ? "" : limit;
+    this.#updateCustomLimit();
   }
 
   get isEmpty() {
@@ -285,7 +415,8 @@ class RefinePanel {
   }
 
   read() {
-    const missing = this.#els.missing.value;
+    const selected = this.#els.missing.value;
+    const missing = selected === "custom" ? this.#els.customMissing.value : selected;
     return {
       categories: this.#checked("refineCategory"),
       allergies: this.#checked("refineAllergy"),
@@ -302,7 +433,10 @@ class RefinePanel {
 /** Status line + recipe grid + regenerate button. */
 class ResultsView {
   #els;
+  #view = null;
   constructor(els) { this.#els = els; }
+
+  get view() { return this.#view; }
 
   status(message = "", isError = false) {
     this.#els.status.textContent = message;
@@ -310,14 +444,10 @@ class ResultsView {
     this.#els.status.hidden = !message;
   }
   show(recipes, { canRegenerate = true, emptyMessage = "No recipes found. Try changing your ingredients or filters." } = {}) {
+    this.#view = { recipes, canRegenerate, emptyMessage };
     this.#els.regenerate.hidden = !(canRegenerate && recipes.length > 0);
-    if (!recipes.length) {
-      this.#els.grid.innerHTML = "";
-      this.status(emptyMessage);
-      return;
-    }
-    this.status("");
-    this.#els.grid.innerHTML = recipes.map((r) => new RecipeCard(r).html()).join("");
+    this.#els.grid.replaceChildren(...recipes.map((recipe) => new RecipeCard(recipe).element()));
+    this.status(recipes.length ? "" : emptyMessage);
   }
   get shownTitles() { return [...this.#els.grid.querySelectorAll("h3")].map((h) => h.textContent); }
   setBusy(busy) {
@@ -434,6 +564,7 @@ class AuthScreen {
 /* ---------- The app ---------- */
 
 class PantryApp {
+  static #viewKey = "portablePantry.recipeView";
   #api = new ApiClient();
   #recipes = new RecipeService(this.#api);
   #screens = new ScreenManager();
@@ -442,7 +573,8 @@ class PantryApp {
     onAuthenticated: () => this.start()
   });
   #ingredients = new IngredientList({
-    input: $("ingredientInput"), addBtn: $("addIngredientBtn"), list: $("ingredientList"),
+    form: $("ingredientForm"), input: $("ingredientInput"), list: $("ingredientList"),
+    status: $("ingredientStatus"), findBtn: $("searchListBtn"),
     empty: $("ingredientEmpty"), count: $("ingredientCount")
   });
   #filters = new FilterPanel($("filtersPanel"));
@@ -452,10 +584,12 @@ class PantryApp {
   #menu = new MenuController($("menuBtn"), $("menu"), () => { Session.logOut(); location.reload(); });
   #refine = new RefinePanel({
     root: $("refine"), categories: $("refineCategories"), allergies: $("refineAllergies"), diets: $("refineDiets"),
-    missing: $("refineMissing"), clear: $("refineClear"), count: $("refineCount")
+    missing: $("refineMissing"), customLimit: $("refineCustomLimit"), customMissing: $("refineCustomMissing"),
+    clear: $("refineClear"), count: $("refineCount")
   }, () => this.#refineSearch());
   #searchResults = [];     // everything the last search returned, before filters
   #searchIngredients = [];
+  #searchFilters = null;  // filters applied to the results currently shown
   #lastQuery = null;
   #busy = false;
   #requestId = 0; // only the newest request may update the screen
@@ -467,6 +601,7 @@ class PantryApp {
     $("searchBtn").addEventListener("click", () => this.#search());
     $("searchListBtn").addEventListener("click", () => this.#search(this.#ingredients.items));
     $("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") this.#search(); });
+    window.addEventListener("pagehide", () => this.#saveView());
   }
 
   async start() {
@@ -486,14 +621,60 @@ class PantryApp {
   #enter() {
     this.#screens.show("app");
     this.#menu.render();
+    this.#restoreView();
     if (Session.isLoggedIn) this.#loadRecommended();
+  }
+
+  #saveView() {
+    if ($("app").hidden || (!Session.isGuest && !Session.isLoggedIn)) return;
+    const state = {
+      form: this.#buildQuery(),
+      searchText: $("searchInput").value,
+      searchResults: this.#searchResults,
+      searchIngredients: this.#searchIngredients,
+      searchFilters: this.#searchFilters,
+      lastQuery: this.#lastQuery,
+      view: this.#results.view
+    };
+    try {
+      sessionStorage.setItem(PantryApp.#viewKey, JSON.stringify(state));
+    } catch {
+      // Browsing still works if the tab cannot save a snapshot.
+    }
+  }
+
+  #restoreView() {
+    let state;
+    try {
+      state = JSON.parse(sessionStorage.getItem(PantryApp.#viewKey));
+    } catch {
+      return;
+    }
+    if (!state) return;
+
+    this.#ingredients.restore(state.form.ingredients);
+    this.#filters.restore(state.form.filters, state.form.servings);
+    $("searchInput").value = state.searchText;
+    this.#searchResults = state.searchResults;
+    this.#searchIngredients = state.searchIngredients;
+    this.#searchFilters = state.searchFilters;
+    this.#lastQuery = state.lastQuery ? new RecipeQuery(state.lastQuery) : null;
+
+    const view = state.view;
+    if (!view) return;
+    this.#results.show(view.recipes, view);
+    if (!view.canRegenerate && this.#searchResults.length) {
+      this.#refine.show(this.#searchResults);
+      if (this.#searchFilters) this.#refine.restore(this.#searchFilters);
+      this.#refine.count(view.recipes.length, this.#searchResults.length);
+    }
   }
 
   async #loadRecommended() {
     try {
       const recipes = await this.#recipes.recommended();
       if (!recipes.length) return;
-      $("recommended").innerHTML = recipes.map((r) => new RecipeCard(r).html()).join("");
+      $("recommended").replaceChildren(...recipes.map((recipe) => new RecipeCard(recipe).element()));
       $("recommendedPanel").hidden = false;
     } catch { /* No recommendations yet: leave the section hidden. */ }
   }
@@ -552,6 +733,7 @@ class PantryApp {
       if (id !== this.#requestId) return;
       this.#searchResults = recipes;
       this.#searchIngredients = ingredients;
+      this.#searchFilters = null;
       this.#results.show(recipes, { canRegenerate: false });
       if (recipes.length) {
         this.#refine.show(recipes);
@@ -567,12 +749,15 @@ class PantryApp {
     const all = this.#searchResults;
     const id = ++this.#requestId;
     if (this.#refine.isEmpty) {
+      this.#searchFilters = null;
       this.#results.show(all, { canRegenerate: false });
       return this.#refine.count(all.length, all.length);
     }
+    const filters = this.#refine.read();
     try {
-      const recipes = await this.#recipes.refine(all.map((r) => r.id), this.#searchIngredients, this.#refine.read());
+      const recipes = await this.#recipes.refine(all.map((r) => r.id), this.#searchIngredients, filters);
       if (id !== this.#requestId) return;
+      this.#searchFilters = filters;
       this.#results.show(recipes, { canRegenerate: false, emptyMessage: "No recipes match these filters. Try clearing some." });
       this.#refine.count(recipes.length, all.length);
     } catch (err) {
