@@ -83,11 +83,13 @@ class ApiClient {
     }
 }
 
-class Html {
-    static escape(text) {
-    const div = document.createElement("div");
-    div.textContent = text ?? "";
-    return div.innerHTML;
+function recipeImageUrl(value) {
+    if (typeof value !== "string" || !value.trim()) return null;
+    try {
+        const url = new URL(value);
+        return ["https:", "http:"].includes(url.protocol) ? url.href : null;
+    } catch {
+        return null;
     }
 }
 

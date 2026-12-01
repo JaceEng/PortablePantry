@@ -1,5 +1,5 @@
 "use strict";
-/* Recipe details page. Uses ApiClient, Session, and Html from core.js. */
+/* Recipe details page. Uses ApiClient, Session, and recipeImageUrl from core.js. */
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,8 +38,9 @@ class RecipeDetail {
     $("category").textContent = r.foodCategory || "";
     $("category").hidden = !r.foodCategory;
     // Only searched recipes (TheMealDB) have pictures. AI-generated ones don't.
-    if (r.imageUrl) {
-        $("image").src = r.imageUrl;
+    const imageUrl = recipeImageUrl(r.imageUrl);
+    if (imageUrl) {
+        $("image").src = imageUrl;
         $("image").alt = r.title || "Recipe photo";
         $("image").hidden = false;
         $("image").addEventListener("error", () => { $("image").hidden = true; });
