@@ -1,0 +1,461 @@
+@startuml PortablePantryClassDiagram
+' Portable Pantry class diagram (47 classes), generated from
+' docs/Portable_Pantry_Class_List_v3.pdf. Render at https://www.plantuml.com/plantuml
+' or with the PlantUML extension in VS Code.
+
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 60
+skinparam shadowing false
+skinparam class {
+  BackgroundColor #EEF5FF
+  BorderColor #4A90D9
+  ArrowColor #333333
+}
+skinparam package {
+  BackgroundColor #FAFAFA
+  BorderColor #999999
+}
+hide empty members
+hide circle
+
+' ============================== Controllers ==============================
+package "Controllers" {
+  class RecipesController {
+    -recipeService: RecipeService
+    +search(): Response
+    +refine(): Response
+    +getRecipe(recipeId: String): Response
+  }
+  class RecommendationController {
+    -recommendations: RecommendationService
+    +generate(): Response
+    +generateRecipes(query: RecipeQuery): List<Recipe>
+    +regenerateRecipes(query: RecipeQuery, shown: List<Recipe>): List<Recipe>
+  }
+  class AuthController {
+    -authService: AuthService
+    +signup(): Response
+    +login(): Response
+    +logout(): Response
+    +continueAsGuest(): Response
+    +changePassword(): Response
+    +resetPassword(): Response
+  }
+  class AccountController {
+    -authService: AuthService
+    -accountService: AccountService
+    -profileService: ProfileService
+    +editAccount(): Response
+    +resetAccount(): Response
+    +deleteAccount(): Response
+    +getProfile(): Response
+    +updateProfile(): Response
+  }
+  class UserRecipeController {
+    -authService: AuthService
+    -userRecipeService: UserRecipeService
+    -recipeService: RecipeService
+    +saveRecipe(recipeId: String): Response
+    +removeSavedRecipe(recipeId: String): Response
+    +rateRecipe(recipeId: String): Response
+    +addNote(recipeId: String): Response
+    +markCompleted(recipeId: String): Response
+    +shareRecipe(recipeId: String): Response
+    +getSavedRecipes(): Response
+    +getCompletedRecipes(): Response
+  }
+  class PantryController {
+    -authService: AuthService
+    -ingredientService: IngredientService
+    +getIngredients(): Response
+    +addIngredient(): Response
+    +editIngredient(ingredientId: String): Response
+    +removeIngredient(ingredientId: String): Response
+    +markFavorite(ingredientId: String): Response
+    +unmarkFavorite(ingredientId: String): Response
+  }
+}
+
+' ============================== Services ==============================
+package "Services" {
+  class RecommendationService {
+    -generator: RecipeGenerator
+    -recipeRepository: RecipeRepository
+    +generateRecipes(query: RecipeQuery): List<Recipe>
+    +regenerateRecipes(query: RecipeQuery, shown: List<Recipe>): List<Recipe>
+    +findShownRecipes(recipeIds: List<String>): List<Recipe>
+  }
+  class RecipeService {
+    -apiFactory: APIFactory
+    -filterFactory: FilterFactory
+    -recipeRepository: RecipeRepository
+    +searchRecipes(ingredients: List<Ingredient>): List<Recipe>
+    +filterRecipes(recipes: List<Recipe>, filters: List<Filter>): List<Recipe>
+    +refineResults(recipeIds: List<String>, settings: Map<String, Object>, pantry: Pantry): List<Recipe>
+    +getRecipe(recipeId: String): Recipe?
+    +scaleRecipe(recipe: Recipe, servings: int): Recipe
+  }
+  class UserRecipeService {
+    -userRecipeRepository: UserRecipeRepository
+    +saveRecipe(user: User, recipe: Recipe): bool
+    +removeSavedRecipe(user: User, recipe: Recipe): bool
+    +rateRecipe(user: User, recipe: Recipe, stars: int): bool
+    +addNote(user: User, recipe: Recipe, noteText: String): bool
+    +markCompleted(user: User, recipe: Recipe): bool
+    +shareRecipe(recipe: Recipe, email: String): bool
+    +getSavedRecipes(user: User): List<Recipe>
+    +getCompletedRecipes(user: User): List<Recipe>
+    +getRating(user: User, recipe: Recipe): RecipeRating?
+    +getNote(user: User, recipe: Recipe): PersonalNote?
+  }
+  class IngredientService {
+    -pantryRepository: PantryRepository
+    +addIngredient(user: User, ingredient: Ingredient): bool
+    +removeIngredient(user: User, ingredientId: String): bool
+    +editIngredient(user: User, ingredient: Ingredient): bool
+    +getIngredients(user: User): List<Ingredient>
+    +markFavorite(user: User, ingredientId: String): bool
+    +unmarkFavorite(user: User, ingredientId: String): bool
+  }
+  class ProfileService {
+    -userRepository: UserRepository
+    -pantryRepository: PantryRepository
+    +getProfile(user: User): UserProfile
+    +updateDisplayName(user: User, displayName: String): bool
+    +updateAllergies(user: User, allergies: List<Allergy>): bool
+    +updateDietaryRestrictions(user: User, restrictions: List<DietaryRestriction>): bool
+  }
+  class AuthService {
+    -databaseManager: DatabaseManager
+    -userRepository: UserRepository
+    +createAccount(email: String, username: String, password: String): User
+    +login(email: String, password: String): User
+    +logout(user: User): bool
+    +createGuest(): User
+    +getSessionUser(sessionToken: String): User?
+    +changePassword(user: User, oldPassword: String, newPassword: String): bool
+    +resetPassword(email: String): bool
+  }
+  class AccountService {
+    -databaseManager: DatabaseManager
+    -userRepository: UserRepository
+    -pantryRepository: PantryRepository
+    -userRecipeRepository: UserRecipeRepository
+    +editAccount(user: User, username: String, email: String): User
+    +resetAccount(user: User): bool
+    +deleteAccount(user: User): bool
+  }
+}
+
+' ============================== Factories ==============================
+package "Factories" {
+  class RecipeGeneratorFactory {
+    -baseUrl: String
+    -model: String
+    -recipeCount: int
+    +createGenerator(generatorType: String): RecipeGenerator
+  }
+  class APIFactory {
+    -settings: Map<String, String>
+    +createSearcher(type: String): RecipeSearcher
+  }
+  class FilterFactory {
+    +createFilters(settings: Map<String, Object>, pantry: Pantry): List<Filter>
+  }
+  abstract class PersistenceFactory <<abstract>> {
+    +{abstract} createClient(): Client
+    +{abstract} createRecipeRepository(): RecipeRepository
+    +{abstract} createUserRepository(): UserRepository
+    +{abstract} createPantryRepository(): PantryRepository
+    +{abstract} createUserRecipeRepository(): UserRecipeRepository
+  }
+  class SupabasePersistenceFactory {
+    -url: String
+    -key: String
+    -databaseManager: DatabaseManager
+    -userRepositoryBuilder: Function<DatabaseManager, UserRepository>?
+    -pantryRepositoryBuilder: Function<DatabaseManager, PantryRepository>?
+    -userRecipeRepositoryBuilder: Function<DatabaseManager, UserRecipeRepository>?
+    +createClient(): Client
+    +createRecipeRepository(): RecipeRepository
+    +createUserRepository(): UserRepository
+    +createPantryRepository(): PantryRepository
+    +createUserRecipeRepository(): UserRecipeRepository
+  }
+}
+
+' ============================== Recipe sources ==============================
+package "Recipe Sources" {
+  interface RecipeGenerator <<interface>> {
+    +generateRecipes(query: RecipeQuery): List<Recipe>
+  }
+  class OllamaRecipeGenerator {
+    -client: OllamaClient
+    +generateRecipes(query: RecipeQuery): List<Recipe>
+    -toRecipe(result: Map<String, Object>): Recipe
+  }
+  class OllamaClient {
+    -baseUrl: String
+    -model: String
+    -timeout: int
+    -numRecipes: int
+    +generate(query: Map<String, Object>): List<Map<String, Object>>
+    +buildPrompt(query: Map<String, Object>): String
+    +requestRecipes(prompt: String): List<Map<String, Object>>
+    +isAvailable(): bool
+    -streamReply(payload: Map<String, Object>): String
+  }
+  interface RecipeSearcher <<interface>> {
+    +searchByIngredients(ingredients: List<Ingredient>): List<Recipe>
+  }
+  class MealDbRecipeSearcher {
+    -baseUrl: String
+    -apiKey: String
+    -maxLookups: int
+    -timeoutSeconds: float
+    +searchByIngredients(ingredients: List<Ingredient>): List<Recipe>
+    -filterByIngredient(name: String): List<String>
+    -lookupRecipe(id: String): Recipe
+    -toRecipe(json: Map<String, Object>): Recipe
+  }
+}
+
+' ============================== Filters ==============================
+package "Filters" {
+  abstract class Filter <<abstract>> {
+    +{abstract} apply(recipes: List<Recipe>): List<Recipe>
+  }
+  class AllergyFilter {
+    -allergies: List<Allergy>
+    +apply(recipes: List<Recipe>): List<Recipe>
+  }
+  class DietaryRestrictionFilter {
+    -restrictions: List<DietaryRestriction>
+    +apply(recipes: List<Recipe>): List<Recipe>
+  }
+  class FoodCategoryFilter {
+    -categories: List<String>
+    +apply(recipes: List<Recipe>): List<Recipe>
+  }
+  class CalorieFilter {
+    -minCalories: int
+    -maxCalories: int
+    +apply(recipes: List<Recipe>): List<Recipe>
+  }
+  class DifficultyFilter {
+    -maxDifficulty: int
+    +apply(recipes: List<Recipe>): List<Recipe>
+  }
+  class SpiceLevelFilter {
+    -maxSpiceLevel: int
+    +apply(recipes: List<Recipe>): List<Recipe>
+  }
+  class PantryIngredientFilter {
+    -available: List<Ingredient>
+    -maxMissing: int
+    +apply(recipes: List<Recipe>): List<Recipe>
+    -countMissing(recipe: Recipe): int
+  }
+}
+
+' ============================== Persistence ==============================
+package "Persistence" {
+  class DatabaseManager {
+    -client: Client
+    +getClient(): Client
+  }
+  class UserRepository {
+    -db: DatabaseManager
+    +findById(userId: String): User?
+    +findByEmail(email: String): User?
+    +save(user: User): void
+    +delete(userId: String): void
+  }
+  class PantryRepository {
+    -db: DatabaseManager
+    +findByUserId(userId: String): Pantry
+    +save(userId: String, pantry: Pantry): void
+    +deleteByUserId(userId: String): void
+  }
+  class RecipeRepository {
+    -databaseManager: DatabaseManager?
+    -recipes: Map<String, Recipe>
+    +findById(recipeId: String): Recipe?
+    +save(recipe: Recipe): void
+    +saveAll(recipes: List<Recipe>): void
+    -toRow(recipe: Recipe): Map<String, Object>
+  }
+  class UserRecipeRepository {
+    -db: DatabaseManager
+    +addSaved(userId: String, recipeId: String): void
+    +removeSaved(userId: String, recipeId: String): void
+    +findSaved(userId: String): List<Recipe>
+    +addCompleted(userId: String, recipeId: String): void
+    +findCompleted(userId: String): List<Recipe>
+    +saveRating(rating: RecipeRating): void
+    +findRating(userId: String, recipeId: String): RecipeRating?
+    +saveNote(note: PersonalNote): void
+    +findNote(userId: String, recipeId: String): PersonalNote?
+    +deleteAllForUser(userId: String): void
+  }
+}
+
+' ============================== Domain ==============================
+package "Domain" {
+  class User {
+    -userId: String
+    -username: String
+    -email: String
+    -profile: UserProfile
+  }
+  class UserProfile {
+    -displayName: String
+    -pantry: Pantry
+  }
+  class Pantry {
+    -savedIngredients: List<Ingredient>
+    -favoriteIngredients: List<Ingredient>
+    -allergies: List<Allergy>
+    -dietaryRestrictions: List<DietaryRestriction>
+    -savedRecipes: List<Recipe>
+    -completedRecipes: List<Recipe>
+  }
+  class Ingredient {
+    -ingredientId: String
+    -name: String
+    -category: String
+    -quantity: float
+    -unit: String
+  }
+  class Allergy {
+    -allergyId: String
+    -name: String
+  }
+  class DietaryRestriction {
+    -restrictionId: String
+    -name: String
+  }
+  class Recipe {
+    -recipeId: String
+    -title: String
+    -description: String
+    -category: String
+    -imageUrl: String?
+    -source: String
+    -servings: int
+    -calories: int?
+    -difficulty: int?
+    -spiceLevel: int?
+    -ingredients: List<Ingredient>
+    -steps: List<RecipeStep>
+  }
+  class RecipeStep {
+    -stepNumber: int
+    -instructionText: String
+  }
+  class RecipeRating {
+    -user: User
+    -recipe: Recipe
+    -stars: int
+  }
+  class PersonalNote {
+    -user: User
+    -recipe: Recipe
+    -noteText: String
+    -updatedAt: DateTime
+  }
+  class RecipeQuery {
+    -ingredients: List<Ingredient>
+    -filters: List<Filter>
+    -portionSize: int
+    -generationSettings: Map<String, Object>
+    -excludedTitles: List<String>
+    +withExcludedTitles(titles: List<String>): RecipeQuery
+  }
+}
+
+' ============================== Relationships ==============================
+' Controller -> Service (association)
+RecipesController --> RecipeService
+RecommendationController --> RecommendationService
+AuthController --> AuthService
+AccountController --> AuthService
+AccountController --> AccountService
+AccountController --> ProfileService
+UserRecipeController --> AuthService
+UserRecipeController --> UserRecipeService
+UserRecipeController --> RecipeService
+PantryController --> AuthService
+PantryController --> IngredientService
+
+' Service -> factory / source / repository (association)
+RecommendationService ..> RecipeGeneratorFactory : uses in constructor
+RecommendationService --> RecipeGenerator
+RecommendationService --> RecipeRepository
+RecipeService --> APIFactory
+RecipeService --> FilterFactory
+RecipeService --> RecipeRepository
+UserRecipeService --> UserRecipeRepository
+IngredientService --> PantryRepository
+ProfileService --> UserRepository
+ProfileService --> PantryRepository
+AuthService --> UserRepository
+AuthService --> DatabaseManager
+AuthService --> User
+AccountService --> UserRepository
+AccountService --> PantryRepository
+AccountService --> UserRecipeRepository
+AccountService --> DatabaseManager
+
+' Factories «creates»
+RecipeGeneratorFactory ..> RecipeGenerator : <<creates>>
+RecipeGeneratorFactory ..> OllamaRecipeGenerator : <<creates>>
+APIFactory ..> RecipeSearcher : <<creates>>
+APIFactory ..> MealDbRecipeSearcher : <<creates>>
+FilterFactory ..> Filter : <<creates>>
+PersistenceFactory <|-- SupabasePersistenceFactory
+SupabasePersistenceFactory ..> DatabaseManager : <<creates>>
+SupabasePersistenceFactory ..> RecipeRepository : <<creates>>
+SupabasePersistenceFactory ..> UserRepository : <<creates>>
+SupabasePersistenceFactory ..> PantryRepository : <<creates>>
+SupabasePersistenceFactory ..> UserRecipeRepository : <<creates>>
+
+' Sources (realization + adapter)
+RecipeGenerator <|.. OllamaRecipeGenerator
+RecipeSearcher <|.. MealDbRecipeSearcher
+OllamaRecipeGenerator --> OllamaClient
+
+' Filters (inheritance)
+Filter <|-- AllergyFilter
+Filter <|-- DietaryRestrictionFilter
+Filter <|-- FoodCategoryFilter
+Filter <|-- CalorieFilter
+Filter <|-- DifficultyFilter
+Filter <|-- SpiceLevelFilter
+Filter <|-- PantryIngredientFilter
+
+' Repositories -> DatabaseManager (association)
+UserRepository --> DatabaseManager
+PantryRepository --> DatabaseManager
+RecipeRepository --> DatabaseManager
+UserRecipeRepository --> DatabaseManager
+
+' Domain
+User "1" *-- "1" UserProfile
+UserProfile "1" *-- "1" Pantry
+Pantry "1" o-- "0..*" Ingredient
+Pantry "1" o-- "0..*" Allergy
+Pantry "1" o-- "0..*" DietaryRestriction
+Pantry "1" o-- "0..*" Recipe
+Recipe "1" *-- "1..*" RecipeStep
+Recipe "1" o-- "1..*" Ingredient
+RecipeRating "0..*" --> "1" User
+RecipeRating "0..*" --> "1" Recipe
+PersonalNote "0..*" --> "1" User
+PersonalNote "0..*" --> "1" Recipe
+RecipeQuery "1" o-- "1..*" Ingredient
+RecipeQuery "1" o-- "0..*" Filter
+
+@enduml
