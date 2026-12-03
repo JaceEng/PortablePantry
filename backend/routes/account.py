@@ -1,7 +1,9 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, Response, jsonify
+from flask import Blueprint, Response, jsonify, request
+from models.allergy import Allergy
+from models.dietary_restriction import DietaryRestriction
 from services.authService import AuthService
 from services.account_service import AccountService
 from services.profile_service import ProfileService
@@ -58,11 +60,50 @@ class AccountController:
     def delete_account(self) -> Response:
         return self._not_implemented()
 
-    def get_profile(self) -> Response:
-        return self._not_implemented()
+    def _user(self):
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            return None
+        return self._auth_service.get_session_user(token.strip())
 
-    def update_profile(self) -> Response:
-        return self._not_implemented()
+    def _profile_response(self, user):
+        try:
+            profile = self._profile_service.get_profile(user)
+        except LookupError:
+            return jsonify(error="Profile not found."), 404
+        return jsonify({
+            "displayName": profile.display_name,
+            "allergies": [item.name for item in profile.pantry.allergies],
+            "dietaryRestrictions": [item.name for item in profile.pantry.dietary_restrictions],
+        })
+
+    def get_profile(self):
+        user = self._user()
+        if user is None:
+            return jsonify(error="Login required."), 401
+        return self._profile_response(user)
+
+    def update_profile(self):
+        user = self._user()
+        if user is None:
+            return jsonify(error="Login required."), 401
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error="Expected a JSON object."), 400
+        if "displayName" in data and (not isinstance(data["displayName"], str) or not data["displayName"].strip()):
+            return jsonify(error="Display name is required."), 400
+        for key in ("allergies", "dietaryRestrictions"):
+            if key in data and (not isinstance(data[key], list) or any(not isinstance(v, str) or not v.strip() for v in data[key])):
+                return jsonify(error=f"{key} must be an array of non-empty strings."), 400
+        if "displayName" in data and not self._profile_service.update_display_name(user, data["displayName"]):
+            return jsonify(error="Profile not found."), 404
+        if "allergies" in data:
+            names = list(dict.fromkeys(v.strip() for v in data["allergies"]))
+            self._profile_service.update_allergies(user, [Allergy("", name) for name in names])
+        if "dietaryRestrictions" in data:
+            names = list(dict.fromkeys(v.strip() for v in data["dietaryRestrictions"]))
+            self._profile_service.update_dietary_restrictions(user, [DietaryRestriction("", name) for name in names])
+        return self._profile_response(user)
 
     def _not_implemented(self) -> Response:
         response = jsonify({
