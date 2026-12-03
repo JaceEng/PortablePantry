@@ -1,6 +1,6 @@
 # Portable Pantry: project context (IT 326 Software Design Principles, Team A)
 
-This summary is the current source of truth. The full class list, with every attribute and method, is `docs/Portable_Pantry_Class_List_v3.pdf` (43 classes). Older class lists and the Lucidchart diagram are out of date.
+This summary is the current source of truth. The full class list, with every attribute and method, is `docs/Portable_Pantry_Class_List_v3.pdf` (47 classes; classes not yet written are marked "(planned)"). Older class lists and the Lucidchart diagram are out of date.
 
 ## Project
 
@@ -36,7 +36,7 @@ Stack:
 
 Controller → Service → Repository → Supabase. Controllers never call repositories. Dependencies are injected through constructors.
 
-## Class design (43 classes)
+## Class design (47 classes)
 
 ### Domain classes
 
@@ -50,7 +50,7 @@ These hold data only: private attributes, read-only properties, and values set t
 - `RecipeStep(stepNumber, instructionText)`
 - `RecipeRating(user, recipe, stars)`
 - `PersonalNote(user, recipe, noteText, updatedAt)`
-- `RecipeQuery(ingredients, filters, portionSize)`. `keyword` was removed now that search is by ingredient.
+- `RecipeQuery(ingredients, filters, portionSize, generationSettings, excludedTitles)` with `withExcludedTitles(titles): RecipeQuery`. `keyword` was removed now that search is by ingredient.
 
 ### Filters
 
@@ -59,19 +59,19 @@ Abstract `Filter` with `apply(recipes): List<Recipe>`. Each subclass takes its v
 ### Recipe sources
 
 Both implementations convert external data into `Recipe` (Adapter pattern).
-- Interface `RecipeGenerator` with `generateRecipes(query: RecipeQuery): List<Recipe>`, implemented by `OllamaRecipeGenerator`.
+- Interface `RecipeGenerator` with `generateRecipes(query: RecipeQuery): List<Recipe>`, implemented by `OllamaRecipeGenerator`, which adapts `OllamaClient` (prompt building, streaming, JSON validation).
 - Interface `RecipeSearcher` with `searchByIngredients(ingredients: List<Ingredient>): List<Recipe>`, implemented by `MealDbRecipeSearcher`. Its private helpers are `filterByIngredient(name): List<String>`, `lookupRecipe(id): Recipe`, and `toRecipe(json)`.
 
 ### Factories
 
 The professor wanted two factories.
-- `RecipeGeneratorFactory.createGenerator(type: String): RecipeGenerator`, used by `RecommendationService`.
+- `RecipeGeneratorFactory(baseUrl, model, recipeCount).createGenerator(generatorType: String): RecipeGenerator`, used once in `RecommendationService`'s constructor.
 - `APIFactory.createSearcher(type: String): RecipeSearcher`, used by `RecipeService`.
 - `FilterFactory.createFilters(settings: Map<String,Object>, pantry: Pantry): List<Filter>`
 
 ### Services
 
-- `RecommendationService`: `generateRecipes(query)`, `regenerateRecipes(query, shown)`
+- `RecommendationService(generator, recipeRepository)`: `generateRecipes(query)`, `regenerateRecipes(query, shown)`, `findShownRecipes(recipeIds)`
 - `RecipeService`: `searchRecipes(ingredients: List<Ingredient>)`, `filterRecipes(recipes, filters)`, `refineResults(recipeIds, settings, pantry)`, `getRecipe(recipeId)`, `scaleRecipe(recipe, servings)`. Search results are filtered AFTER the search (like a shopping site): the search ignores filters, then `POST /api/recipes/refine` applies them to the returned recipes.
 - `UserRecipeService`: save, remove, rate, note, mark completed, share, get saved, get completed
 - `IngredientService`: add, remove, edit, get, mark and unmark favorite
@@ -83,11 +83,11 @@ The professor wanted two factories.
 
 ### Controllers
 
-`AuthController`, `AccountController`, `RecipeController`, `UserRecipeController`, `PantryController`. These replace `IngredientController` and `RecommendationController` from the Lucidchart diagram. `PortionCalculator` was dropped in favor of `RecipeService.scaleRecipe`.
+`RecipesController` (search, refine, get recipe), `RecommendationController` (generate and regenerate), and the planned `AuthController`, `AccountController`, `UserRecipeController`, and `PantryController`. These replace `IngredientController` from the Lucidchart diagram. `PortionCalculator` was dropped in favor of `RecipeService.scaleRecipe`.
 
 ### Patterns
 
-The design uses Factory, Adapter, Repository, and dependency injection. Filters use inheritance and the recipe sources use interfaces. These are structurally similar to Strategy but are not labeled Strategy.
+The design uses Factory, Abstract Factory (`PersistenceFactory` / `SupabasePersistenceFactory` create the repositories sharing one `DatabaseManager`), Adapter, Repository, and dependency injection. Filters use inheritance and the recipe sources use interfaces. These are structurally similar to Strategy but are not labeled Strategy.
 
 Still open: whether to keep the polymorphic `Filter` hierarchy and the source interfaces as plain inheritance, or flatten the filters into one `FilterService`.
 
@@ -140,5 +140,5 @@ Each factory has dashed «creates» arrows to its interface and to its concrete 
    - Fix the pre/post-condition wording ("profile", "list").
    - Add TheMealDB.
 6. Update the use case and activity diagrams: remove the Rate and Filter diagrams, and add Search by Ingredients.
-7. Update the Lucidchart class diagram to match the v3 class list, and rewrite sections 4.3.1 and 4.3.2.1 for the 43-class design.
+7. Update the Lucidchart class diagram to match the v3 class list, and rewrite sections 4.3.1 and 4.3.2.1 for the 47-class design.
 8. Make the repo public. `backend/.env.txt` was removed from tracking and `.gitignore` now covers `.env.*`, but the file is still in git history (since commit `71b2034`). Rotate any real keys that were in it before going public, and optionally scrub history with `git filter-repo`.
