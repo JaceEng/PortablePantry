@@ -21,6 +21,17 @@ class RecommendationService:
 
     def generate_recipes(self, query: RecipeQuery) -> list[Recipe]:
         recipes = self._generator.generate_recipes(query)
+
+        excluded_titles = {
+            title.strip().casefold()
+            for title in query.excluded_titles
+        }
+
+        recipes = [
+            recipe for recipe in recipes
+            if recipe.title.strip().casefold() not in excluded_titles
+        ]
+
         self._recipe_repository.save_all(recipes)
         return recipes
 

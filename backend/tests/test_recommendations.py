@@ -120,3 +120,50 @@ def test_generation_failure_preserves_error_response(
     monkeypatch.setattr(OllamaClient, "_stream_reply", fail)
     result = client.post("/api/recipes/generate", json={"ingredients": ["chicken"]})
     assert result.status_code == 500 and result.json == {"error": "Model unavailable."}
+
+def test_regeneration_excludes_repeated_recipes(
+    client: FlaskClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_reply(_client, payload):
+        recipes = []
+
+        for title in [" roast chicken ", "Garlic Chicken"]:
+            recipes.append({
+                "title": title,
+                "description": "A quick dinner.",
+                "foodCategory": "Stir-fry",
+                "servings": 4,
+                "calories": 450,
+                "difficulty": 1,
+                "spiceLevel": 1,
+                "ingredients": [
+                    {
+                        "name": "Chicken",
+                        "quantity": 500,
+                        "unit": "g",
+                    }
+                ],
+                "steps": [
+                    {
+                        "stepNumber": 1,
+                        "instructionText": "Cook the chicken.",
+                    }
+                ],
+            })
+
+        return json.dumps({"recipes": recipes})
+
+    monkeypatch.setattr(
+        OllamaClient, "_stream_reply", fake_reply
+    )
+
+    result = client.post("/api/recipes/generate", json={
+        "ingredients": ["chicken"],
+        "servings": 4,
+        "exclude": ["Roast Chicken"],
+    })
+
+    assert result.status_code == 200
+    assert len(result.json["recipes"]) == 1
+    assert result.json["recipes"][0]["title"] == "Garlic Chicken"
