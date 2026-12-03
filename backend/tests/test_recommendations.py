@@ -167,3 +167,83 @@ def test_regeneration_excludes_repeated_recipes(
     assert result.status_code == 200
     assert len(result.json["recipes"]) == 1
     assert result.json["recipes"][0]["title"] == "Garlic Chicken"
+
+@pytest.mark.parametrize(
+    "filters, expected_titles",
+    [
+        ({}, ["Light Chicken", "Spicy Chicken", "Rich Chicken"]),
+        ({"minCalories": 400}, ["Spicy Chicken", "Rich Chicken"]),
+        ({"maxCalories": 500}, ["Light Chicken", "Spicy Chicken"]),
+        ({"minCalories": 400, "maxCalories": 500}, ["Spicy Chicken"]),
+        ({"maxDifficulty": 2}, ["Light Chicken"]),
+        ({"spiceLevel": 2}, ["Light Chicken"]),
+        (
+            {
+                "maxCalories": 500,
+                "maxDifficulty": 2,
+                "spiceLevel": 2,
+            },
+            ["Light Chicken"],
+        ),
+        ({"maxCalories": 100}, []),
+    ],
+)
+def test_generated_recipes_enforce_filters(
+    client: FlaskClient,
+    monkeypatch: pytest.MonkeyPatch,
+    filters: dict,
+    expected_titles: list[str],
+) -> None:
+    def fake_reply(_client, payload):
+        recipes = []
+
+        recipe_data = [
+            ("Light Chicken", 250, 1, 1),
+            ("Spicy Chicken", 450, 3, 5),
+            ("Rich Chicken", 800, 4, 3),
+        ]
+
+        for title, calories, difficulty, spice in recipe_data:
+            recipes.append({
+                "title": title,
+                "description": "A chicken recipe.",
+                "foodCategory": "Stir-fry",
+                "servings": 2,
+                "calories": calories,
+                "difficulty": difficulty,
+                "spiceLevel": spice,
+                "ingredients": [
+                    {
+                        "name": "Chicken",
+                        "quantity": 250,
+                        "unit": "g",
+                    }
+                ],
+                "steps": [
+                    {
+                        "stepNumber": 1,
+                        "instructionText": "Cook the chicken.",
+                    }
+                ],
+            })
+
+        return json.dumps({"recipes": recipes})
+
+    monkeypatch.setattr(
+        OllamaClient, "_stream_reply", fake_reply
+    )
+
+    result = client.post("/api/recipes/generate", json={
+        "ingredients": ["chicken"],
+        "servings": 2,
+        "filters": filters,
+    })
+
+    assert result.status_code == 200
+
+    actual_titles = [
+        recipe["title"]
+        for recipe in result.json["recipes"]
+    ]
+
+    assert actual_titles == expected_titles

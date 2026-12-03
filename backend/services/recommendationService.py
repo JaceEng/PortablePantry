@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from filters.calorie_filter import CalorieFilter
+from filters.difficulty_filter import DifficultyFilter
+from filters.spice_level_filter import SpiceLevelFilter
+
 if TYPE_CHECKING:
     from factories.recipe_generator_factory import RecipeGeneratorFactory
     from models.recipe import Recipe
@@ -31,6 +35,30 @@ class RecommendationService:
             recipe for recipe in recipes
             if recipe.title.strip().casefold() not in excluded_titles
         ]
+
+        settings = query.generation_settings
+
+        min_calories = settings.get("minCalories")
+        max_calories = settings.get("maxCalories")
+
+        if min_calories is not None or max_calories is not None:
+            recipes = CalorieFilter(
+                min_calories, max_calories
+            ).apply(recipes)
+
+        max_difficulty = settings.get("maxDifficulty")
+
+        if max_difficulty is not None:
+            recipes = DifficultyFilter(
+                max_difficulty
+            ).apply(recipes)
+
+        max_spice_level = settings.get("spiceLevel")
+
+        if max_spice_level is not None:
+            recipes = SpiceLevelFilter(
+                max_spice_level
+            ).apply(recipes)
 
         self._recipe_repository.save_all(recipes)
         return recipes
