@@ -107,6 +107,10 @@ class IngredientService:
 
         return list(pantry.saved_ingredients)
 
+    def get_favorites(self, user: User) -> list[Ingredient]:
+        pantry = self._pantry_repository.find_by_user_id(user.user_id)
+        return list(pantry.favorite_ingredients)
+
     def mark_favorite(
         self, user: User, ingredient_id: str
     ) -> bool:
