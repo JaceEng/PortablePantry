@@ -210,116 +210,119 @@ class SavedRecipesView {
 class IngredientList {
   #items = [];
   #els;
+  #api = new ApiClient();
+  #busy = false;
+  #loaded = false;
 
   constructor(els) {
     this.#els = els;
     els.form.addEventListener("submit", (event) => this.#submit(event));
-    els.input.addEventListener("input", () => this.#status());
-    els.list.addEventListener("click", (e) => this.#onClick(e));
+    els.list.addEventListener("click", (event) => this.#onClick(event));
     this.render();
   }
 
-  get items() { return [...this.#items]; }
-
+  get items() { return this.#items.map(item => item.name); }
   restore(items) {
-    this.#items = [...items];
+    if (!Session.isLoggedIn) this.#items = items.map(name => ({ name }));
     this.render();
   }
-
-  #clean(raw) { return raw.trim().replace(/\s+/g, " "); }
-  #exists(value, except = -1) {
-    return this.#items.some((x, i) => i !== except && x.toLowerCase() === value.toLowerCase());
+  async load() {
+    if (!Session.isLoggedIn) return;
+    await this.#run(async () => {
+      this.#items = (await this.#api.get("/api/pantry/ingredients")).ingredients;
+      this.#loaded = true;
+    });
   }
-
-  rename(index, raw) {
-    const value = this.#clean(raw);
-    if (value && !this.#exists(value, index)) this.#items[index] = value;
-    this.render();
-  }
-  remove(index) { this.#items.splice(index, 1); this.render(); }
-
   #status(message = "") {
     this.#els.status.textContent = message;
     this.#els.status.hidden = !message;
   }
-
-  #submit(event) {
-    event.preventDefault();
-    const names = this.#els.input.value.split(",").map((name) => this.#clean(name)).filter(Boolean);
-    if (!names.length) return this.#status("Enter at least one ingredient.");
-
-    const previousCount = this.#items.length;
-    for (const name of names) {
-      if (!this.#exists(name)) this.#items.push(name);
-    }
-    if (this.#items.length === previousCount) {
-      return this.#status("These ingredients are already on your list.");
-    }
-
-    this.#els.input.value = "";
-    this.#status();
+  async #run(task) {
+    if (this.#busy) return;
+    this.#busy = true;
     this.render();
-    this.#els.input.focus();
-  }
-
-  #onClick(event) {
-    const button = event.target.closest("button");
-    if (!button) return;
     this.#status();
-    const index = Number(button.dataset.index);
-    if (button.dataset.action === "remove") this.remove(index);
-    if (button.dataset.action === "edit") this.#startEdit(button, index);
+    try { await task(); }
+    catch (error) { this.#status(error.message); }
+    finally { this.#busy = false; this.render(); }
   }
-
-  #startEdit(button, index) {
-    const field = document.createElement("input");
-    field.type = "text";
-    field.value = this.#items[index];
-    field.className = "chip-edit";
-    field.setAttribute("aria-label", "Edit ingredient");
-    let done = false;
-    const finish = (save) => {
-      if (done) return;
-      done = true;
-      save ? this.rename(index, field.value) : this.render();
-    };
-    field.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") finish(true);
-      if (e.key === "Escape") finish(false);
+  #clean(value) { return value.trim().replace(/\s+/g, " "); }
+  #exists(name, except = -1) {
+    return this.#items.some((item, index) => index !== except && item.name.toLowerCase() === name.toLowerCase());
+  }
+  async #submit(event) {
+    event.preventDefault();
+    if (Session.isLoggedIn && !this.#loaded) return;
+    const names = this.#els.input.value.split(",").map(value => this.#clean(value)).filter(Boolean);
+    if (!names.length) return this.#status("Enter at least one ingredient.");
+    await this.#run(async () => {
+      for (const name of names) {
+        if (this.#exists(name)) continue;
+        if (Session.isLoggedIn) {
+          this.#items = (await this.#api.post("/api/pantry/ingredients", { name })).ingredients;
+        } else this.#items.push({ name });
+      }
+      this.#els.input.value = "";
     });
-    field.addEventListener("blur", () => finish(true));
-    button.replaceWith(field);
-    field.focus();
-    field.select();
   }
-
+  async #onClick(event) {
+    const button = event.target.closest("button[data-action]");
+    if (!button || this.#busy) return;
+    const index = Number(button.dataset.index);
+    const item = this.#items[index];
+    if (!item) return;
+    const path = `/api/pantry/ingredients/${encodeURIComponent(item.id)}`;
+    const action = button.dataset.action;
+    if (action === "edit") {
+      const raw = window.prompt("Edit ingredient", item.name);
+      if (raw === null) return;
+      const name = this.#clean(raw);
+      if (!name || this.#exists(name, index)) return this.#status("Enter a unique ingredient name.");
+      await this.#run(async () => {
+        if (Session.isLoggedIn) this.#items = (await this.#api.put(path, { name })).ingredients;
+        else item.name = name;
+      });
+    } else if (action === "remove") {
+      await this.#run(async () => {
+        if (Session.isLoggedIn) this.#items = (await this.#api.delete(path)).ingredients;
+        else this.#items.splice(index, 1);
+      });
+    } else if (action === "favorite" && Session.isLoggedIn) {
+      await this.#run(async () => {
+        const result = item.favorite ? await this.#api.delete(path + "/favorite") : await this.#api.post(path + "/favorite");
+        this.#items = result.ingredients;
+      });
+    }
+  }
   render() {
-    const chips = this.#items.map((name, index) => {
+    const disabled = this.#busy || (Session.isLoggedIn && !this.#loaded);
+    this.#els.input.disabled = disabled;
+    this.#els.form.querySelector("button[type=submit]").disabled = disabled;
+    this.#els.list.replaceChildren(...this.#items.map((item, index) => {
       const chip = document.createElement("li");
       chip.className = "chip";
-
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "chip-text";
-      edit.dataset.action = "edit";
-      edit.dataset.index = String(index);
-      edit.title = "Click to edit";
-      edit.textContent = name;
-
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "chip-x";
-      remove.dataset.action = "remove";
-      remove.dataset.index = String(index);
-      remove.setAttribute("aria-label", `Remove ${name}`);
-      remove.textContent = "\u00d7";
-
-      chip.append(edit, remove);
+      const button = (action, text, label, css) => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = css;
+        el.dataset.action = action;
+        el.dataset.index = String(index);
+        el.textContent = text;
+        el.setAttribute("aria-label", label);
+        el.disabled = disabled;
+        return el;
+      };
+      chip.append(button("edit", item.name, `Edit ${item.name}`, "chip-text"));
+      if (Session.isLoggedIn) {
+        const favorite = button("favorite", item.favorite ? "★" : "☆", `Favorite ${item.name}`, "chip-text");
+        favorite.setAttribute("aria-pressed", String(Boolean(item.favorite)));
+        chip.append(favorite);
+      }
+      chip.append(button("remove", "×", `Remove ${item.name}`, "chip-x"));
       return chip;
-    });
-    this.#els.list.replaceChildren(...chips);
+    }));
     this.#els.empty.hidden = this.#items.length > 0;
-    this.#els.findBtn.disabled = this.#items.length === 0;
+    this.#els.findBtn.disabled = disabled || !this.#items.length;
     this.#els.count.textContent = this.#items.length || "";
   }
 }
@@ -661,6 +664,7 @@ class PantryApp {
   #searchIngredients = [];
   #searchFilters = null;  // filters applied to the results currently shown
   #lastQuery = null;
+  #profile = null;
   #busy = false;
   #requestId = 0; // only the newest request may update the screen
 
@@ -671,6 +675,7 @@ class PantryApp {
     $("searchBtn").addEventListener("click", () => this.#search());
     $("searchListBtn").addEventListener("click", () => this.#search(this.#ingredients.items));
     $("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") this.#search(); });
+    $("savePreferencesBtn").addEventListener("click", () => this.#savePreferences());
     window.addEventListener("pagehide", () => this.#saveView());
   }
 
@@ -694,8 +699,32 @@ class PantryApp {
     this.#restoreView();
     if (Session.isLoggedIn) {
       this.#saved.load();
+      this.#ingredients.load();
+      this.#loadProfile();
       this.#loadRecommended();
     }
+  }
+
+  async #loadProfile() {
+    $("profilePreferences").hidden = false;
+    $("savePreferencesBtn").disabled = true;
+    try {
+      this.#profile = await this.#api.get("/api/account/profile");
+      const filters = this.#filters.read();
+      this.#filters.restore({ ...filters, allergies: this.#profile.allergies,
+        dietaryRestrictions: this.#profile.dietaryRestrictions }, this.#filters.servings);
+      $("savePreferencesBtn").disabled = false;
+    } catch (error) { $("profileStatus").textContent = error.message; }
+  }
+
+  async #savePreferences() {
+    const { allergies, dietaryRestrictions } = this.#filters.read();
+    $("savePreferencesBtn").disabled = true;
+    try {
+      this.#profile = await this.#api.put("/api/account/profile", { allergies, dietaryRestrictions });
+      $("profileStatus").textContent = "Preferences saved.";
+    } catch (error) { $("profileStatus").textContent = error.message; }
+    finally { $("savePreferencesBtn").disabled = false; }
   }
 
   #saveView() {
@@ -755,7 +784,11 @@ class PantryApp {
   #buildQuery() {
     return new RecipeQuery({
       ingredients: this.#ingredients.items,
-      filters: this.#filters.read(),
+      filters: {
+        ...this.#filters.read(),
+        allergies: [...new Set([...(this.#profile?.allergies || []), ...this.#filters.read().allergies])],
+        dietaryRestrictions: [...new Set([...(this.#profile?.dietaryRestrictions || []), ...this.#filters.read().dietaryRestrictions])]
+      },
       servings: this.#filters.servings
     });
   }
@@ -768,6 +801,7 @@ class PantryApp {
   async #generate(query) {
     if (this.#busy) return;
     if (!query.ingredients.length) return this.#results.status("Add at least one ingredient before generating recipes.", true);
+    if (Session.isLoggedIn && !this.#profile) return this.#results.status("Load your profile before generating recipes.", true);
     const problem = this.#filters.validate();
     if (problem) return this.#results.status(problem, true);
 
