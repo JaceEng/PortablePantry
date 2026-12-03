@@ -271,7 +271,7 @@ class IngredientList {
 /** Dropdowns, number boxes, and the two collapsible checkbox lists. */
 class FilterPanel {
   static SELECTS = ["cookMethod", "mealType", "foodCategory", "cuisine", "flavor", "spiceLevel", "difficulty"];
-  static NUMBERS = ["minCalories", "maxCalories", "servings"];
+  static OPTIONAL_NUMBERS = ["minCalories", "maxCalories", "maxCookTime"];
   #root;
 
   constructor(root) {
@@ -318,13 +318,14 @@ class FilterPanel {
       spiceLevel: this.#number("spiceLevel"),
       maxDifficulty: this.#number("difficulty"),
       minCalories: this.#number("minCalories"),
-      maxCalories: this.#number("maxCalories")
+      maxCalories: this.#number("maxCalories"),
+      maxCookTime: this.#number("maxCookTime")
     };
   }
 
   restore(filters, servings) {
     const values = { ...filters, difficulty: filters.maxDifficulty, servings };
-    for (const id of [...FilterPanel.SELECTS, ...FilterPanel.NUMBERS]) {
+    for (const id of [...FilterPanel.SELECTS, ...FilterPanel.OPTIONAL_NUMBERS, "servings"]) {
       $(id).value = values[id] ?? "";
     }
     restoreChecks(this.#root, "allergy", filters.allergies);
@@ -334,16 +335,19 @@ class FilterPanel {
 
   /** Returns a message if the filters don't make sense, otherwise null. */
   validate() {
-    const { minCalories: lo, maxCalories: hi } = this.read();
+    const { minCalories: lo, maxCalories: hi, maxCookTime } = this.read();
     if ((lo !== null && lo < 0) || (hi !== null && hi < 0)) return "Calories can't be negative.";
     if (lo !== null && hi !== null && lo > hi) return "Min calories must be lower than max calories.";
+    if (!$("maxCookTime").validity.valid || (maxCookTime !== null && !Number.isSafeInteger(maxCookTime))) {
+      return "Enter a whole number of minutes greater than zero for max cook time.";
+    }
     return null;
   }
 
   clear() {
     this.#root.querySelectorAll("input[type=checkbox]").forEach((c) => (c.checked = false));
     FilterPanel.SELECTS.forEach((id) => ($(id).value = ""));
-    ["minCalories", "maxCalories"].forEach((id) => ($(id).value = ""));
+    FilterPanel.OPTIONAL_NUMBERS.forEach((id) => ($(id).value = ""));
     this.#updateBadges();
   }
 }
