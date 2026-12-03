@@ -378,36 +378,36 @@ package "Domain" {
 
 ' ============================== Relationships ==============================
 ' Controller -> Service (association)
-RecipesController --> RecipeService
-RecommendationController --> RecommendationService
-AuthController --> AuthService
-AccountController --> AuthService
-AccountController --> AccountService
-AccountController --> ProfileService
-UserRecipeController --> AuthService
-UserRecipeController --> UserRecipeService
-UserRecipeController --> RecipeService
-PantryController --> AuthService
-PantryController --> IngredientService
+RecipesController "1" --> "1" RecipeService
+RecommendationController "1" --> "1" RecommendationService
+AuthController "1" --> "1" AuthService
+AccountController "1" --> "1" AuthService
+AccountController "1" --> "1" AccountService
+AccountController "1" --> "1" ProfileService
+UserRecipeController "1" --> "1" AuthService
+UserRecipeController "1" --> "1" UserRecipeService
+UserRecipeController "1" --> "1" RecipeService
+PantryController "1" --> "1" AuthService
+PantryController "1" --> "1" IngredientService
 
 ' Service -> factory / source / repository (association)
 RecommendationService ..> RecipeGeneratorFactory : uses in constructor
-RecommendationService --> RecipeGenerator
-RecommendationService --> RecipeRepository
-RecipeService --> APIFactory
-RecipeService --> FilterFactory
-RecipeService --> RecipeRepository
-UserRecipeService --> UserRecipeRepository
-IngredientService --> PantryRepository
-ProfileService --> UserRepository
-ProfileService --> PantryRepository
-AuthService --> UserRepository
-AuthService --> DatabaseManager
-AuthService --> User
-AccountService --> UserRepository
-AccountService --> PantryRepository
-AccountService --> UserRecipeRepository
-AccountService --> DatabaseManager
+RecommendationService "1" --> "1" RecipeGenerator
+RecommendationService "1" --> "1" RecipeRepository
+RecipeService "1" --> "1" APIFactory
+RecipeService "1" --> "1" FilterFactory
+RecipeService "1" --> "1" RecipeRepository
+UserRecipeService "1" --> "1" UserRecipeRepository
+IngredientService "1" --> "1" PantryRepository
+ProfileService "1" --> "1" UserRepository
+ProfileService "1" --> "1" PantryRepository
+AuthService "1" --> "1" UserRepository
+AuthService "1" --> "1" DatabaseManager
+AuthService "1" --> "0..*" User : manages
+AccountService "1" --> "1" UserRepository
+AccountService "1" --> "1" PantryRepository
+AccountService "1" --> "1" UserRecipeRepository
+AccountService "1" --> "1" DatabaseManager
 
 ' Factories «creates»
 RecipeGeneratorFactory ..> RecipeGenerator : <<creates>>
@@ -425,7 +425,7 @@ SupabasePersistenceFactory ..> UserRecipeRepository : <<creates>>
 ' Sources (realization + adapter)
 RecipeGenerator <|.. OllamaRecipeGenerator
 RecipeSearcher <|.. MealDbRecipeSearcher
-OllamaRecipeGenerator --> OllamaClient
+OllamaRecipeGenerator "1" --> "1" OllamaClient : adapts
 
 ' Filters (inheritance)
 Filter <|-- AllergyFilter
@@ -437,10 +437,10 @@ Filter <|-- SpiceLevelFilter
 Filter <|-- PantryIngredientFilter
 
 ' Repositories -> DatabaseManager (association)
-UserRepository --> DatabaseManager
-PantryRepository --> DatabaseManager
-RecipeRepository --> DatabaseManager
-UserRecipeRepository --> DatabaseManager
+UserRepository "0..*" --> "1" DatabaseManager
+PantryRepository "0..*" --> "1" DatabaseManager
+RecipeRepository "0..*" --> "1" DatabaseManager
+UserRecipeRepository "0..*" --> "1" DatabaseManager
 
 ' Domain
 User "1" *-- "1" UserProfile
