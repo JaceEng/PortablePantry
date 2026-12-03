@@ -40,7 +40,7 @@ def test_generated_recipe_is_available_from_details(
     result = client.post("/api/recipes/generate", json={
         "ingredients": [" chicken "],
         "servings": 4,
-        "filters": {"allergies": ["Eggs"], "maxCalories": 500},
+        "filters": {"allergies": ["Eggs"], "maxCalories": 500, "maxCookTime": 30},
         "exclude": excluded_titles,
     })
 
@@ -52,6 +52,7 @@ def test_generated_recipe_is_available_from_details(
     prompt, = prompts
     assert "these ingredients: chicken." in prompt
     assert "4 servings" in prompt and "Eggs" in prompt and "500 calories" in prompt
+    assert "Total cooking time of at most 30 minutes." in prompt
     assert ("Do not repeat these recipes: Roast Chicken." in prompt) == bool(excluded_titles)
 
 
@@ -105,6 +106,8 @@ def test_regeneration_uses_shown_recipes_and_saves_new_details(
     ["chicken"],
     {"ingredients": ["chicken"], "filters": {"allergies": "eggs"}},
     {"ingredients": ["chicken"], "shownRecipeIds": [1]},
+    {"ingredients": ["chicken"], "filters": {"maxCookTime": 0}},
+    {"ingredients": ["chicken"], "filters": {"maxCookTime": 2.5}},
 ])
 def test_invalid_generation_input_returns_json_error(client: FlaskClient, body: object) -> None:
     result = client.post("/api/recipes/generate", json=body)

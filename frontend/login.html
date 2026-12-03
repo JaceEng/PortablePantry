@@ -80,14 +80,14 @@
       </form>
 
       <p class="links">
-        No account yet? <a href="signup.html">Sign up</a>
+        No account yet? <a href="index.html?auth=signup">Sign up</a>
       </p>
     </section>
   </main>
 
+  <script src="js/core.js"></script>
   <script>
-    // Empty string = the same server the page was loaded from (Flask serves the frontend).
-    const API_URL = "";
+    const api = new ApiClient();
 
     const form = document.getElementById("loginForm");
     const emailInput = document.getElementById("emailInput");
@@ -122,27 +122,17 @@
       loginBtn.disabled = true;
 
       try {
-        const response = await fetch(API_URL + "/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password })
-        });
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          setStatus(data.error || "Incorrect email or password.", true);
+        const data = await api.post("/api/auth/login", { email, password });
+        if (!data.access_token) {
+          setStatus("The server did not send a login token.", true);
           return;
         }
 
-        // Keep the login token for later requests, if the backend sends one.
-        if (data.access_token) sessionStorage.setItem("token", data.access_token);
         const u = data.user || {};
-        sessionStorage.setItem("username", data.username || u.username || u.name || email.split("@")[0]);
-        sessionStorage.removeItem("welcomed");
-        sessionStorage.removeItem("guest");
+        Session.logIn({ token: data.access_token, username: data.username || u.username || u.name || email.split("@")[0] });
         window.location.href = "index.html";
       } catch (err) {
-        setStatus("Could not reach the server. Check that the backend is running.", true);
+        setStatus(err.message, true);
       } finally {
         loginBtn.disabled = false;
       }

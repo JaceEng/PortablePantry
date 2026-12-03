@@ -2,15 +2,16 @@ from flask import Flask, Response, jsonify
 from flask_cors import CORS
 
 from config import Config
-# from routes.auth import auth_bp
 from factories.api_factory import APIFactory
 from factories.filter_factory import FilterFactory
 from factories.persistence_factory import PersistenceFactory
 from factories.recipe_generator_factory import RecipeGeneratorFactory
 from factories.supabase_persistence_factory import SupabasePersistenceFactory
 from repositories.recipe_repository import RecipeRepository, RecipeStorageError
+from routes.auth import AuthController
 from routes.recommendations import RecommendationController
 from routes.recipes import RecipesController
+from services.authService import AuthService
 from services.recommendationService import RecommendationService
 from services.recipe_service import RecipeService
 # from routes.pantry import pantry_bp
@@ -36,9 +37,14 @@ class Application:
         generator_factory = RecipeGeneratorFactory(Config.OLLAMA_URL, Config.OLLAMA_MODEL, Config.OLLAMA_RECIPE_COUNT)
         recommendation_service = RecommendationService(generator_factory, recipe_repository)
         recommendation_controller = RecommendationController(recommendation_service)
+        create_auth_client = (
+            persistence_factory.create_auth_client if isinstance(persistence_factory, SupabasePersistenceFactory) else None
+        )
+        auth_controller = AuthController(AuthService(create_auth_client))
 
         self.app.register_blueprint(recipes_controller.blueprint, url_prefix="/api/recipes")
         self.app.register_blueprint(recommendation_controller.blueprint, url_prefix="/api/recipes")
+        self.app.register_blueprint(auth_controller.blueprint, url_prefix="/api/auth")
         self.app.add_url_rule("/", view_func=self.home)
         self.app.register_error_handler(404, self.not_found)
         self.app.register_error_handler(500, self.server_error)

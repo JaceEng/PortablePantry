@@ -83,6 +83,8 @@ This is a class project for IT 326 (Team A) and is not intended for public relea
    The server runs at `http://localhost:5000` by default.
 3. Open the frontend by opening `frontend/index.html` in a browser, or by going to the address Flask serves if the frontend is served by the backend.
 
+For member accounts, configure the Supabase settings above and enable email sign-up in the team's project. If the project requires email confirmation, confirm the address before logging in. Member APIs can use `GET /api/auth/me` with the login bearer token to look up the current user.
+
 ## Running Tests
 
 From the `backend` folder with the virtual environment active:

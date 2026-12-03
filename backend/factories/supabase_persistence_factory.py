@@ -37,6 +37,9 @@ class SupabasePersistenceFactory(PersistenceFactory):
 
     @cached_property
     def _client(self) -> Client:
+        return self._new_client()
+
+    def _new_client(self) -> Client:
         return create_client(
             self._url, self._key,
             options=ClientOptions(auto_refresh_token=False, persist_session=False),
@@ -44,6 +47,10 @@ class SupabasePersistenceFactory(PersistenceFactory):
 
     def create_client(self) -> Client:
         return self._client
+
+    def create_auth_client(self) -> Client:
+        """Create an isolated client for an authentication request."""
+        return self._new_client()
 
     def create_recipe_repository(self) -> RecipeRepository:
         return RecipeRepository(self._database_manager)

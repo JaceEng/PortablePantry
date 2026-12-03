@@ -271,7 +271,7 @@ class IngredientList {
 /** Dropdowns, number boxes, and the two collapsible checkbox lists. */
 class FilterPanel {
   static SELECTS = ["cookMethod", "mealType", "foodCategory", "cuisine", "flavor", "spiceLevel", "difficulty"];
-  static NUMBERS = ["minCalories", "maxCalories", "servings"];
+  static OPTIONAL_NUMBERS = ["minCalories", "maxCalories", "maxCookTime"];
   #root;
 
   constructor(root) {
@@ -318,13 +318,14 @@ class FilterPanel {
       spiceLevel: this.#number("spiceLevel"),
       maxDifficulty: this.#number("difficulty"),
       minCalories: this.#number("minCalories"),
-      maxCalories: this.#number("maxCalories")
+      maxCalories: this.#number("maxCalories"),
+      maxCookTime: this.#number("maxCookTime")
     };
   }
 
   restore(filters, servings) {
     const values = { ...filters, difficulty: filters.maxDifficulty, servings };
-    for (const id of [...FilterPanel.SELECTS, ...FilterPanel.NUMBERS]) {
+    for (const id of [...FilterPanel.SELECTS, ...FilterPanel.OPTIONAL_NUMBERS, "servings"]) {
       $(id).value = values[id] ?? "";
     }
     restoreChecks(this.#root, "allergy", filters.allergies);
@@ -334,16 +335,19 @@ class FilterPanel {
 
   /** Returns a message if the filters don't make sense, otherwise null. */
   validate() {
-    const { minCalories: lo, maxCalories: hi } = this.read();
+    const { minCalories: lo, maxCalories: hi, maxCookTime } = this.read();
     if ((lo !== null && lo < 0) || (hi !== null && hi < 0)) return "Calories can't be negative.";
     if (lo !== null && hi !== null && lo > hi) return "Min calories must be lower than max calories.";
+    if (!$("maxCookTime").validity.valid || (maxCookTime !== null && !Number.isSafeInteger(maxCookTime))) {
+      return "Enter a whole number of minutes greater than zero for max cook time.";
+    }
     return null;
   }
 
   clear() {
     this.#root.querySelectorAll("input[type=checkbox]").forEach((c) => (c.checked = false));
     FilterPanel.SELECTS.forEach((id) => ($(id).value = ""));
-    ["minCalories", "maxCalories"].forEach((id) => ($(id).value = ""));
+    FilterPanel.OPTIONAL_NUMBERS.forEach((id) => ($(id).value = ""));
     this.#updateBadges();
   }
 }
@@ -475,7 +479,7 @@ class MenuController {
   constructor(button, panel, onLogout) {
     this.#button = button;
     this.#panel = panel;
-    this.#panel.addEventListener("click", (e) => { if (e.target.id === "logoutBtn") onLogout(); });
+    this.#panel.addEventListener("click", (e) => { if (e.target.id === "logoutBtn") onLogout(e.target); });
     button.addEventListener("click", (e) => { e.stopPropagation(); this.#toggle(this.#panel.hidden); });
     document.addEventListener("click", () => this.#toggle(false));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") this.#toggle(false); });
@@ -487,7 +491,7 @@ class MenuController {
   render() {
     this.#panel.innerHTML = Session.isLoggedIn
       ? `<a href="account.html">Account</a><button type="button" id="logoutBtn">Log out</button>`
-      : `<a href="login.html">Log in</a><a href="signup.html">Sign up</a>`;
+      : `<a href="login.html">Log in</a><a href="index.html?auth=signup">Sign up</a>`;
   }
 }
 
@@ -512,6 +516,8 @@ class AuthScreen {
       $("loginPassword").type = e.target.checked ? "text" : "password";
     });
   }
+
+  openSignup() { this.#setMode("signup"); }
 
   #setMode(mode, message = "") {
     this.#mode = mode;
@@ -561,13 +567,15 @@ class AuthScreen {
         $("loginPassword").value = "";
         $("signupPassword").value = "";
         this.#callbacks.onAuthenticated();
-      } else if (mode === "signup") {
-        this.#setMode("login", "Account created. Log in to continue.");
+      } else if (mode === "signup" && reply.confirmationRequired) {
+        $("loginEmail").value = credentials.email;
+        $("signupPassword").value = "";
+        this.#setMode("login", "Check your email to confirm your account, then log in.");
       } else {
-        this.#status("The server accepted the login but sent no token.", true);
+        this.#status("The server did not send a login token.", true);
       }
     } catch (err) {
-      this.#status(err.status === 404 ? "Accounts aren't available yet: the backend has no /api/auth routes." : err.message, true);
+      this.#status(err.message, true);
     } finally {
       button.disabled = false;
     }
@@ -594,7 +602,7 @@ class PantryApp {
   #results = new ResultsView({
     status: $("status"), grid: $("results"), regenerate: $("regenerateBtn"), generate: $("generateBtn")
   });
-  #menu = new MenuController($("menuBtn"), $("menu"), () => { Session.logOut(); location.reload(); });
+  #menu = new MenuController($("menuBtn"), $("menu"), (button) => this.#logOut(button));
   #refine = new RefinePanel({
     root: $("refine"), categories: $("refineCategories"), allergies: $("refineAllergies"), diets: $("refineDiets"),
     missing: $("refineMissing"), customLimit: $("refineCustomLimit"), customMissing: $("refineCustomMissing"),
@@ -624,7 +632,12 @@ class PantryApp {
       this.#screens.show("welcome");
       await sleep(2500);
       this.#enter();
-    } else if (Session.isLoggedIn || Session.isGuest) {
+    } else if (Session.isLoggedIn) {
+      this.#enter();
+    } else if (new URLSearchParams(location.search).get("auth") === "signup") {
+      this.#screens.show("landing");
+      this.#auth.openSignup();
+    } else if (Session.isGuest) {
       this.#enter();
     } else {
       this.#screens.show("landing");
@@ -636,6 +649,22 @@ class PantryApp {
     this.#menu.render();
     this.#restoreView();
     if (Session.isLoggedIn) this.#loadRecommended();
+  }
+
+  async #logOut(button) {
+    button.disabled = true;
+    try {
+      await this.#api.post("/api/auth/logout", undefined, { timeoutMs: 10000 });
+    } catch (err) {
+      if (err.status !== 401) {
+        this.#results.status(err.message, true);
+        return;
+      }
+    } finally {
+      button.disabled = false;
+    }
+    Session.logOut();
+    location.replace("index.html");
   }
 
   #saveView() {
