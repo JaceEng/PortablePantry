@@ -66,6 +66,8 @@ class RecipeService {
   async refine(recipeIds, ingredients, filters) {
     return (await this.#api.post("/api/recipes/refine", { recipeIds, ingredients, filters })).recipes ?? [];
   }
+  async saved() { return (await this.#api.get("/api/user-recipes/saved")).recipes ?? []; }
+  removeSaved(recipeId) { return this.#api.delete(`/api/user-recipes/${encodeURIComponent(recipeId)}/save`); }
   // ASSUMPTION: this route does not exist yet in the backend.
   async recommended() { return (await this.#api.get("/api/recipes/recommended")).recipes ?? []; }
 }
@@ -147,6 +149,60 @@ class RecipeCard {
     }
     card.append(header, body);
     return card;
+  }
+}
+
+/** "Your saved recipes" row for logged-in users (3.1.4 Save Recipes, 3.1.26 Remove Saved Recipe).
+ *  Reuses RecipeCard and adds a Remove button to each card. */
+class SavedRecipesView {
+  #recipes; #panel; #row; #status;
+  constructor(recipes, { panel, row, status }) {
+    this.#recipes = recipes;
+    this.#panel = panel;
+    this.#row = row;
+    this.#status = status;
+  }
+
+  async load() {
+    try {
+      const recipes = await this.#recipes.saved();
+      this.#row.replaceChildren(...recipes.map((recipe) => this.#card(recipe)));
+      this.#panel.hidden = !recipes.length;
+    } catch {
+      this.#panel.hidden = true; // Not available (e.g. no Supabase): leave the section hidden.
+    }
+  }
+
+  #card(recipe) {
+    const card = new RecipeCard(recipe).element();
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "ghost";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${recipe.title || "recipe"} from saved recipes`);
+    remove.addEventListener("click", () => this.#remove(recipe, card, remove));
+    card.querySelector(".recipe-body").append(remove);
+    return card;
+  }
+
+  async #remove(recipe, card, button) {
+    button.disabled = true;
+    try {
+      await this.#recipes.removeSaved(recipe.id);
+      card.remove();
+      this.#show(this.#row.children.length
+        ? "Recipe removed from your saved recipes."
+        : "Recipe removed. You have no saved recipes now.");
+    } catch (err) {
+      this.#show(err.message, true);
+      button.disabled = false;
+    }
+  }
+
+  #show(message, isError = false) {
+    this.#status.textContent = message;
+    this.#status.className = isError ? "error" : "";
+    this.#status.hidden = !message;
   }
 }
 
@@ -580,6 +636,7 @@ class PantryApp {
   static #viewKey = "portablePantry.recipeView";
   #api = new ApiClient();
   #recipes = new RecipeService(this.#api);
+  #saved = new SavedRecipesView(this.#recipes, { panel: $("savedPanel"), row: $("savedRecipes"), status: $("savedStatus") });
   #screens = new ScreenManager();
   #auth = new AuthScreen(this.#api, {
     onGuest: () => { Session.startGuest(); this.#enter(); },
@@ -635,7 +692,10 @@ class PantryApp {
     this.#screens.show("app");
     this.#menu.render();
     this.#restoreView();
-    if (Session.isLoggedIn) this.#loadRecommended();
+    if (Session.isLoggedIn) {
+      this.#saved.load();
+      this.#loadRecommended();
+    }
   }
 
   #saveView() {

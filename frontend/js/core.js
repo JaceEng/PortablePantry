@@ -45,6 +45,7 @@ class ApiClient {
 
     get(path, query) { return this.#request("GET", path, { query }); }
     post(path, body, { timeoutMs } = {}) { return this.#request("POST", path, { body, timeoutMs }); }
+    put(path, body) { return this.#request("PUT", path, { body }); }
     delete(path) { return this.#request("DELETE", path); }
 
     async #request(method, path, { body, query, timeoutMs = this.#timeoutMs } = {}) {

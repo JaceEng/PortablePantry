@@ -3,16 +3,18 @@
 
 const $ = (id) => document.getElementById(id);
 
-/** The backend routes for one recipe. */
+/** The backend routes for one recipe. User actions go to UserRecipeController (/api/user-recipes). */
 class RecipeService {
     #api; #id;
     constructor(api, id) { this.#api = api; this.#id = encodeURIComponent(id); }
+    #userPath(action) { return `/api/user-recipes/${this.#id}/${action}`; }
     load() { return this.#api.get(`/api/recipes/${this.#id}`); }
-    rate(stars) { return this.#api.post(`/api/recipes/${this.#id}/rating`, { stars }); }
-    saveNote(text) { return this.#api.post(`/api/recipes/${this.#id}/note`, { text }); }
-    markCompleted() { return this.#api.post(`/api/recipes/${this.#id}/completed`); }
+    loadUserData() { return this.#api.get(this.#userPath("status")); }
+    rate(stars) { return this.#api.put(this.#userPath("rating"), { stars }); }
+    saveNote(text) { return this.#api.put(this.#userPath("note"), { text }); }
+    markCompleted() { return this.#api.post(this.#userPath("complete")); }
     setSaved(saved) {
-    const path = `/api/pantry/recipes/${this.#id}`;
+    const path = this.#userPath("save");
     return saved ? this.#api.post(path) : this.#api.delete(path);
     }
 }
@@ -132,7 +134,7 @@ class RecipeActions {
     }
 
   /** Runs one request at a time and reports success or the error message. */
-    async #run(task, successMessage, onSuccess) {
+    async #run(task, successMessage, onSuccess, onConflict) {
     if (this.#pending) return;
     this.#pending = true;
     this.#status("Saving...");
@@ -141,7 +143,10 @@ class RecipeActions {
         onSuccess?.();
         this.#status(successMessage);
     } catch (err) {
-        this.#status(err.status === 401 ? "Your session has expired. Please log in again." : err.message, true);
+        // The server explains each problem, e.g. "Log in to rate recipes." (401),
+        // "This recipe is already marked as completed." (409), or an invalid rating (400).
+        this.#status(err.message, true);
+        if (err.status === 409) onConflict?.();
     } finally {
         this.#pending = false;
     }
@@ -170,7 +175,11 @@ class RecipeActions {
     #showCompleted() { $("completedBtn").textContent = "Completed \u2713"; $("completedBtn").disabled = true; }
 
     #rate(stars) { return this.#run(() => this.#service.rate(stars), "Rating saved.", () => this.#showStars(stars)); }
-    #complete() { return this.#run(() => this.#service.markCompleted(), "Marked as completed.", () => this.#showCompleted()); }
+    #complete() {
+    // 409 means it was already completed (e.g. in another tab), so show the Done state either way.
+    const done = () => this.#showCompleted();
+    return this.#run(() => this.#service.markCompleted(), "Recipe marked as completed.", done, done);
+    }
 
     #saveNote() {
     const text = $("noteInput").value.trim();
@@ -212,13 +221,31 @@ class RecipePage {
     $("status").hidden = true;
     $("recipe").hidden = false;
 
-    if (Session.isLoggedIn) {
-        $("actions").hidden = false;
-        new RecipeActions(service, recipe);
-    } else {
-        $("guestNote").hidden = false;
-        $("guestLoginBtn").addEventListener("click", () => { Session.logOut(); window.location.href = "index.html"; });
+    if (Session.isLoggedIn) await this.#showActions(service, recipe);
+    // Checked again: an expired login is cleared by ApiClient when the server answers 401.
+    if (!Session.isLoggedIn) this.#showGuestNote();
     }
+
+    /** Adds this user's saved, completed, rating, and note to the recipe, then shows the buttons. */
+    async #showActions(service, recipe) {
+    let loadError = "";
+    try {
+        Object.assign(recipe, await service.loadUserData());
+    } catch (err) {
+        if (err.status === 401) return;
+        loadError = "Could not load your saved data for this recipe. " + err.message;
+    }
+    $("actions").hidden = false;
+    new RecipeActions(service, recipe);
+    if (loadError) {
+        $("actionStatus").textContent = loadError;
+        $("actionStatus").className = "error";
+    }
+    }
+
+    #showGuestNote() {
+    $("guestNote").hidden = false;
+    $("guestLoginBtn").addEventListener("click", () => { Session.logOut(); window.location.href = "index.html"; });
     }
 }
 
