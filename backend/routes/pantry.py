@@ -38,8 +38,10 @@ class PantryController:
 
     def _list(self, user):
         favorites = {item.ingredient_id for item in self._ingredient_service.get_favorites(user)}
-        return jsonify({"ingredients": [self._serialize(item, favorites)
-                        for item in self._ingredient_service.get_ingredients(user)]})
+        # 3.1.22: favorite ingredients are moved to the top of the list (stable sort keeps the rest in order).
+        items = sorted(self._ingredient_service.get_ingredients(user),
+                       key=lambda item: item.ingredient_id not in favorites)
+        return jsonify({"ingredients": [self._serialize(item, favorites) for item in items]})
 
     @staticmethod
     def _parse(ingredient_id, existing=None):

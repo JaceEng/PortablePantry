@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account - Portable Pantry</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <h1><a href="index.html" aria-label="Portable Pantry home">Portable Pantry</a></h1>
+    <a class="btn small ghostbtn back" href="index.html">&larr; Back to recipes</a>
+  </header>
+
+  <main class="single account-page">
+    <p id="status" role="status">Loading your account...</p>
+
+    <div id="account" hidden>
+      <!-- 3.1.14 Edit Account -->
+      <section class="panel">
+        <h2>Account details</h2>
+        <p class="hint">Change the username and email you log in with.</p>
+        <form id="accountForm" class="account-form" novalidate>
+          <label class="field">Username<input type="text" id="usernameInput" autocomplete="username" maxlength="60"></label>
+          <label class="field">Email<input type="email" id="emailInput" autocomplete="email" maxlength="254"></label>
+          <button type="submit">Save account details</button>
+        </form>
+        <p id="accountStatus" class="account-status" role="status"></p>
+      </section>
+
+      <!-- Profile display name (ProfileService) -->
+      <section class="panel">
+        <h2>Profile</h2>
+        <form id="profileForm" class="account-form" novalidate>
+          <label class="field">Display name<input type="text" id="displayNameInput" maxlength="60"></label>
+          <button type="submit" class="ghost">Save display name</button>
+        </form>
+        <p class="hint" id="preferencesSummary"></p>
+        <p id="profileStatus" class="account-status" role="status"></p>
+      </section>
+
+      <!-- 3.1.11 Reset Account and 3.1.3 Delete Account -->
+      <section class="panel danger-zone">
+        <h2>Reset or delete</h2>
+        <p class="hint">Reset clears your saved ingredients, favorites, allergies, dietary restrictions,
+          saved and completed recipes, ratings, and notes, but keeps your login.
+          Delete removes your account and all of its data permanently.</p>
+        <div class="row">
+          <button type="button" id="resetBtn" class="ghost">Reset account</button>
+          <button type="button" id="deleteBtn" class="danger">Delete account</button>
+        </div>
+        <p id="dangerStatus" class="account-status" role="status"></p>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/core.js"></script>
+  <script src="js/account.js"></script>
+</body>
+</html>
