@@ -146,7 +146,7 @@ class OllamaClient:
         if filters.get("flavor"):
             lines.append(f"- Flavor: {filters['flavor']}.")
         if filters.get("spiceLevel"):
-            lines.append(f"- Spice level {filters['spiceLevel']} on a scale of 1 to 5.")
+            lines.append(f"- Spice level of at most {filters['spiceLevel']} on a scale of 1 to 5.")
         if filters.get("maxDifficulty"):
             lines.append(f"- Difficulty of at most {filters['maxDifficulty']} on a scale of 1 to 4.")
         if filters.get("minCalories"):

@@ -67,6 +67,8 @@ This is a class project for IT 326 (Team A) and is not intended for public relea
 
    Apply [the recipe migration](supabase/migrations/20261129000000_portable_recipes.sql) in the team's Supabase project before running Flask with Supabase configured. It creates `public.portable_recipes`, whose text primary key is the ID returned by the existing recipe routes.
 
+   Then apply [the user recipe migration](supabase/migrations/20261203000000_user_recipe_data.sql). It creates `saved_recipes`, `completed_recipes`, `recipe_ratings`, and `personal_notes` for saving, rating, noting, and completing recipes.
+
 5. **Download the Ollama model**
    ```bash
    ollama pull llama3.1

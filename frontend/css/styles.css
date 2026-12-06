@@ -217,3 +217,11 @@ main.recipe-page { display:block; max-width:1120px; }
   .recipe-image { width:100%; aspect-ratio:16/10; }
   .recipe-cols { grid-template-columns:1fr; }
 }
+#actionStatus.error, #savedStatus.error { color:var(--err); }
+/* Recipe options panel: filled stars show the saved rating; the note box uses the full width. */
+#actions .row { align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+.stars { display:inline-flex; gap:4px; }
+.stars button { background:#fff; color:var(--muted); border-color:var(--line); padding:4px 10px; }
+.stars button.on { background:var(--brand); border-color:var(--brand); color:#fff; }
+.note-label { display:block; margin-bottom:4px; font-weight:600; }
+#noteInput { width:100%; min-height:90px; padding:8px; }

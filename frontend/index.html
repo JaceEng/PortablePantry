@@ -100,8 +100,7 @@
             <label>Food category<select id="foodCategory"></select></label>
             <label>Cuisine<select id="cuisine"></select></label>
             <label>Flavor<select id="flavor"></select></label>
-            <label>Spice level (1 to 5)<select id="spiceLevel"></select></label>
-            <label>Max difficulty (1 to 4)<select id="difficulty"></select></label>
+            <label>Max spice level (1 to 5)<select id="spiceLevel"></select></label>            <label>Max difficulty (1 to 4)<select id="difficulty"></select></label>
             <label>Min calories<input type="number" id="minCalories" min="0"></label>
             <label>Max calories<input type="number" id="maxCalories" min="0"></label>
           </div>
@@ -113,6 +112,10 @@
             <summary>Dietary restrictions <span class="badge" id="dietBadge"></span></summary>
             <div id="dietOptions" class="options"></div>
           </details>
+          <div id="profilePreferences" hidden>
+            <button id="savePreferencesBtn" type="button" class="ghost">Save allergies and dietary restrictions to profile</button>
+            <p id="profileStatus" role="status"></p>
+          </div>
           <div class="actions">
             <button id="generateBtn">Generate recipes</button>
             <button id="clearFiltersBtn" type="button" class="ghost">Clear</button>
@@ -121,6 +124,12 @@
       </aside>
 
       <div class="recipe-results">
+        <section class="block" id="savedPanel" hidden>
+          <div class="results-head"><h2>Your saved recipes</h2></div>
+          <p id="savedStatus" role="status" hidden></p>
+          <div id="savedRecipes" class="rec-row"></div>
+        </section>
+
         <section class="block" id="recommendedPanel" hidden>
           <div class="results-head"><h2>Recommended for you</h2></div>
           <div id="recommended" class="rec-row"></div>
