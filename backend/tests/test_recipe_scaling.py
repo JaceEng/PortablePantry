@@ -1,3 +1,4 @@
+# Serena Sah - Test 2: Adjust Portion Sizes (3.1.16)
 from unittest.mock import Mock
 
 import pytest
@@ -35,6 +36,7 @@ def make_recipe(servings):
     )
 
 
+# Basis path: Valid servings with ingredients.
 @pytest.mark.parametrize(
     "original, requested, chicken, rice",
     [
@@ -67,6 +69,7 @@ def test_scale_recipe(
     assert recipe.ingredients[1].quantity == 100.0
 
 
+# Basis path: Invalid requested servings.
 @pytest.mark.parametrize("requested", [0, -1])
 def test_scale_recipe_invalid_requested_servings(
     service, requested
@@ -77,6 +80,7 @@ def test_scale_recipe_invalid_requested_servings(
         service.scale_recipe(recipe, requested)
 
 
+# Basis path: Invalid original servings.
 @pytest.mark.parametrize("original", [0, -1])
 def test_scale_recipe_invalid_original_servings(
     service, original
@@ -85,3 +89,11 @@ def test_scale_recipe_invalid_original_servings(
 
     with pytest.raises(ValueError, match="Servings must be at least 1"):
         service.scale_recipe(recipe, 2)
+
+# Basis path: Valid servings with an empty ingredient list.
+def test_scale_recipe_empty_ingredients(service):
+    recipe = make_recipe(2)
+    recipe.ingredients.clear()
+    scaled = service.scale_recipe(recipe, 4)
+    assert scaled.servings == 4
+    assert scaled.ingredients == []
