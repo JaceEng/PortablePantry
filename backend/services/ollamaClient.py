@@ -8,8 +8,7 @@ from pydantic.alias_generators import to_camel
 
 from config import Config
 
-# Allowed values. Keep these the same as OPTIONS in frontend/index.html and the SRS.
-COOK_METHODS = ["Baking", "Frying", "Steaming", "Grilling", "Boiling", "No-cook"]
+# Allowed values. Keep these the same as OPTIONS in frontend/js/index.js and the SRS.
 MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snack", "Dessert"]
 FOOD_CATEGORIES = ["Soup", "Salad", "Pasta", "Sandwich", "Casserole", "Stir-fry"]
 CUISINES = ["American", "Chinese", "Indian", "Italian", "Japanese", "Mexican", "Other"]
@@ -54,6 +53,14 @@ class RecipeOut(_Base):
 
 class RecipeBatch(_Base):
     recipes: list[RecipeOut]
+
+
+class RecipeWithCookMethodOut(RecipeOut):
+    cook_method: str | None = Field(default=None, description="The actual primary cooking method used.")
+
+
+class RecipeBatchWithCookMethod(_Base):
+    recipes: list[RecipeWithCookMethodOut]
 
 
 def _read(source, name, default=None):
@@ -136,7 +143,7 @@ class OllamaClient:
         if filters.get("maxCookTime"):
             lines.append(f"- Total cooking time of at most {filters['maxCookTime']} minutes.")
         if filters.get("cookMethod"):
-            lines.append(f"- Cook method: {filters['cookMethod']}.")
+            lines.append(f"- Cook method: {filters['cookMethod']}. Report the primary method in cookMethod.")
         if filters.get("mealType"):
             lines.append(f"- Meal type: {filters['mealType']}.")
         if filters.get("foodCategory"):
@@ -166,19 +173,20 @@ class OllamaClient:
     # ------------------------------------------------------------------
     # Request
     # ------------------------------------------------------------------
-    def request_recipes(self, prompt, temperature=0.7, attempts=2):
+    def request_recipes(self, prompt, temperature=0.7, attempts=2, *, include_cook_method=False):
         """
         Send the prompt to Ollama and return a list of recipe dictionaries
         (camelCase keys, each with a generated "id").
         Retries once if the model returns JSON that doesn't match the schema.
         """
+        batch_model = RecipeBatchWithCookMethod if include_cook_method else RecipeBatch
         payload = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": self.SYSTEM_MESSAGE},
                 {"role": "user", "content": prompt},
             ],
-            "format": RecipeBatch.model_json_schema(by_alias=True),
+            "format": batch_model.model_json_schema(by_alias=True),
             "stream": True,
             "keep_alive": self.KEEP_ALIVE,
             "options": {"temperature": temperature, "num_predict": self.MAX_TOKENS},
@@ -204,7 +212,7 @@ class OllamaClient:
                 )
 
             try:
-                batch = RecipeBatch.model_validate_json(content)
+                batch = batch_model.model_validate_json(content)
             except (KeyError, ValueError, ValidationError) as err:
                 last_problem = str(err)
                 continue  # try again with the same prompt
@@ -248,7 +256,12 @@ class OllamaClient:
     # ------------------------------------------------------------------
     def generate(self, query, temperature=0.7):
         """Build the prompt for a query and request recipes."""
-        return self.request_recipes(self.build_prompt(query), temperature=temperature)
+        filters = _read(query, "filters", {}) or {}
+        return self.request_recipes(
+            self.build_prompt(query),
+            temperature=temperature,
+            include_cook_method=bool(filters.get("cookMethod")),
+        )
 
     def is_available(self):
         """True if the Ollama server answers."""

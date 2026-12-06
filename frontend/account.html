@@ -28,6 +28,18 @@
         <p id="accountStatus" class="account-status" role="status"></p>
       </section>
 
+      <!-- 3.1.15 Change Password -->
+      <section class="panel">
+        <h2>Change password</h2>
+        <form id="passwordForm" class="account-form">
+          <label class="field">Current password<input type="password" id="oldPasswordInput" autocomplete="current-password" required></label>
+          <label class="field">New password<input type="password" id="newPasswordInput" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+          <label class="field">Confirm new password<input type="password" id="confirmPasswordInput" autocomplete="new-password" required></label>
+          <button type="submit">Change password</button>
+        </form>
+        <p id="passwordStatus" class="account-status" role="status"></p>
+      </section>
+
       <!-- Profile display name (ProfileService) -->
       <section class="panel">
         <h2>Profile</h2>

@@ -58,4 +58,5 @@ class RecipeService:
         ]
         return Recipe(recipe.recipe_id, recipe.title, recipe.description, recipe.category, recipe.image_url,
                       recipe.source,
-                      servings, recipe.calories, recipe.difficulty, recipe.spice_level, ingredients, recipe.steps)
+                      servings, recipe.calories, recipe.difficulty, recipe.spice_level, ingredients, recipe.steps,
+                      cook_method=recipe.cook_method)
