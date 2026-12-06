@@ -24,7 +24,7 @@ class GenerationFilters(BaseModel):
 
     allergies: list[str] | None = None
     dietary_restrictions: list[str] | None = None
-    max_cook_time: int | None = Field(default=None, ge=1)
+    max_cook_time: int | None = Field(default=None, ge=1, strict=True)
     cook_method: str | None = None
     meal_type: str | None = None
     food_category: str | None = None

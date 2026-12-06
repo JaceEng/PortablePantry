@@ -13,6 +13,7 @@ class RecipeService {
     rate(stars) { return this.#api.put(this.#userPath("rating"), { stars }); }
     saveNote(text) { return this.#api.put(this.#userPath("note"), { text }); }
     markCompleted() { return this.#api.post(this.#userPath("complete")); }
+    share(email) { return this.#api.post(this.#userPath("share"), { email }); }
     setSaved(saved) {
     const path = this.#userPath("save");
     return saved ? this.#api.post(path) : this.#api.delete(path);
@@ -126,6 +127,27 @@ class RecipeActions {
     $("saveBtn").addEventListener("click", () => this.#toggleSaved());
     $("completedBtn").addEventListener("click", () => this.#complete());
     $("noteBtn").addEventListener("click", () => this.#saveNote());
+    $("shareForm").addEventListener("submit", (e) => { e.preventDefault(); this.#share(); });
+    }
+
+    /** 3.1.17 Share Recipe: the server emails the recipe to the address. */
+    async #share() {
+    const email = $("shareEmail").value.trim();
+    const show = (message, isError = false) => {
+        $("shareStatus").textContent = message;
+        $("shareStatus").className = isError ? "error" : "";
+    };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return show("Enter a valid email address.", true);
+    $("shareBtn").disabled = true;
+    show("Sending...");
+    try {
+        show((await this.#service.share(email)).message);
+        $("shareEmail").value = "";
+    } catch (err) {
+        show(err.message, true);
+    } finally {
+        $("shareBtn").disabled = false;
+    }
     }
 
     #status(message, isError = false) {

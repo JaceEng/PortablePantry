@@ -32,7 +32,7 @@ class UserRecipeController:
       GET    /<recipe_id>/status     saved, completed, rating, and note for the recipe page
       GET    /saved                  saved recipes
       GET    /completed              completed recipes
-      POST   /<recipe_id>/share      Share Recipe (3.1.17, still pending)
+      POST   /<recipe_id>/share      {"email": "..."} Share Recipe (3.1.17)
 
     The user always comes from the verified login token, never from the request body.
     """
@@ -157,8 +157,22 @@ class UserRecipeController:
         return jsonify({"recipeId": recipe.recipe_id, "completed": True,
                         "message": "Recipe marked as completed."})
 
-    def share_recipe(self, recipe_id: str) -> Response:
-        return self._not_implemented()
+    def share_recipe(self, recipe_id: str) -> Response | tuple[Response, int]:
+        """Use case 3.1.17: emails the recipe's details to the address given."""
+        self._require_user("share recipes")
+        recipe = self._require_recipe(recipe_id)
+        body = request.get_json(silent=True)
+        email = body.get("email") if isinstance(body, dict) else None
+        try:
+            self._user_recipe_service.share_recipe(recipe, email)
+        except NotImplementedError:
+            return self._error("Sharing by email is not set up on this server yet.", 501)
+        except ValueError as error:
+            return self._error(str(error), 400)
+        except ConnectionError:
+            return self._error("Could not send the email. Try again later.", 502)
+        return jsonify({"recipeId": recipe.recipe_id, "sharedWith": email.strip(),
+                        "message": f"Recipe sent to {email.strip()}."})
 
     def get_recipe_status(self, recipe_id: str) -> Response:
         """What the recipe page shows for this user: saved, completed, stars, and note."""

@@ -62,6 +62,12 @@
           <button type="button" id="noteBtn" class="ghost">Save note</button>
         </div>
         <p id="actionStatus" role="status"></p>
+        <label class="note-label" for="shareEmail">Share this recipe by email</label>
+        <form id="shareForm" class="row share-form" novalidate>
+          <input type="email" id="shareEmail" placeholder="friend@example.com" autocomplete="email" maxlength="254">
+          <button type="submit" id="shareBtn" class="ghost">Share</button>
+        </form>
+        <p id="shareStatus" role="status"></p>
       </section>
 
       <section class="panel" id="guestNote" hidden>

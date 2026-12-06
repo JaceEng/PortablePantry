@@ -4,7 +4,7 @@ from __future__ import annotations
 from flask import Blueprint, Response, jsonify, request
 from models.allergy import Allergy
 from models.dietary_restriction import DietaryRestriction
-from services.authService import AuthService
+from services.authService import AuthService, AuthServiceError
 from services.account_service import AccountService
 from services.profile_service import ProfileService
 
@@ -51,14 +51,39 @@ class AccountController:
             methods=["PUT"]
         )
 
-    def edit_account(self) -> Response:
-        return self._not_implemented()
+    # 3.1.14 Edit Account: PUT /api/account/edit {"username", "email"}
+    def edit_account(self) -> Response | tuple[Response, int]:
+        user = self._user()
+        if user is None:
+            return jsonify(error="Login required."), 401
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error="Expected a JSON object."), 400
+        try:
+            updated = self._account_service.edit_account(
+                user, data.get("username", user.username), data.get("email", user.email)
+            )
+        except AuthServiceError as error:
+            return jsonify(error=str(error)), error.status
+        return jsonify({"username": updated.username, "email": updated.email,
+                        "displayName": updated.profile.display_name, "message": "Account updated."})
 
-    def reset_account(self) -> Response:
-        return self._not_implemented()
+    # 3.1.11 Reset Account: POST /api/account/reset
+    def reset_account(self) -> Response | tuple[Response, int]:
+        user = self._user()
+        if user is None:
+            return jsonify(error="Login required."), 401
+        self._account_service.reset_account(user)
+        return jsonify({"reset": True, "message": "Your account was reset. All saved data was cleared."})
 
-    def delete_account(self) -> Response:
-        return self._not_implemented()
+    # 3.1.3 Delete Account: DELETE /api/account/delete
+    def delete_account(self) -> Response | tuple[Response, int]:
+        user = self._user()
+        if user is None:
+            return jsonify(error="Login required."), 401
+        if not self._account_service.delete_account(user):
+            return jsonify(error="Could not delete the account. Try again."), 500
+        return jsonify({"deleted": True, "message": "Your account was deleted."})
 
     def _user(self):
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
@@ -72,6 +97,8 @@ class AccountController:
         except LookupError:
             return jsonify(error="Profile not found."), 404
         return jsonify({
+            "username": user.username,
+            "email": user.email,
             "displayName": profile.display_name,
             "allergies": [item.name for item in profile.pantry.allergies],
             "dietaryRestrictions": [item.name for item in profile.pantry.dietary_restrictions],
@@ -92,6 +119,8 @@ class AccountController:
             return jsonify(error="Expected a JSON object."), 400
         if "displayName" in data and (not isinstance(data["displayName"], str) or not data["displayName"].strip()):
             return jsonify(error="Display name is required."), 400
+        if "displayName" in data and len(data["displayName"].strip()) > 60:
+            return jsonify(error="Display name can be at most 60 characters."), 400
         for key in ("allergies", "dietaryRestrictions"):
             if key in data and (not isinstance(data[key], list) or any(not isinstance(v, str) or not v.strip() for v in data[key])):
                 return jsonify(error=f"{key} must be an array of non-empty strings."), 400
