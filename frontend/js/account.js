@@ -1,15 +1,16 @@
 "use strict";
 /* Account page: 3.1.14 Edit Account, 3.1.11 Reset Account, 3.1.3 Delete Account,
-   and the profile display name. Uses ApiClient and Session from core.js. */
+   3.1.15 Change Password, and the profile display name. Uses ApiClient and Session from core.js. */
 
 const $ = (id) => document.getElementById(id);
 
-/** The account routes on the backend (AccountController, /api/account). */
+/** Account, profile and password requests. */
 class AccountService {
   #api;
   constructor(api) { this.#api = api; }
   load() { return this.#api.get("/api/account/profile"); }
   edit(username, email) { return this.#api.put("/api/account/edit", { username, email }); }
+  changePassword(oldPassword, newPassword) { return this.#api.post("/api/auth/change-password", { oldPassword, newPassword }); }
   updateDisplayName(displayName) { return this.#api.put("/api/account/profile", { displayName }); }
   reset() { return this.#api.post("/api/account/reset"); }
   remove() { return this.#api.delete("/api/account/delete"); }
@@ -35,6 +36,7 @@ class AccountPage {
     $("account").hidden = false;
 
     $("accountForm").addEventListener("submit", (e) => { e.preventDefault(); this.#editAccount(); });
+    $("passwordForm").addEventListener("submit", (e) => { e.preventDefault(); this.#changePassword(); });
     $("profileForm").addEventListener("submit", (e) => { e.preventDefault(); this.#saveDisplayName(); });
     $("resetBtn").addEventListener("click", () => this.#reset());
     $("deleteBtn").addEventListener("click", () => this.#delete());
@@ -89,6 +91,21 @@ class AccountPage {
       $("usernameInput").value = reply.username;
       $("emailInput").value = reply.email;
       return "Account details saved.";
+    });
+  }
+
+  #changePassword() {
+    const oldPassword = $("oldPasswordInput").value;
+    const newPassword = $("newPasswordInput").value;
+    if (newPassword !== $("confirmPasswordInput").value) {
+      return this.#status("passwordStatus", "The new passwords do not match.", true);
+    }
+    return this.#run("passwordStatus", async () => {
+      const reply = await this.#service.changePassword(oldPassword, newPassword);
+      $("passwordForm").reset();
+      window.alert(reply.message);
+      this.#leave();
+      return reply.message;
     });
   }
 

@@ -104,8 +104,18 @@ class AuthController:
         guest = self._auth_service.create_guest()
         return jsonify({"guest": True, "userId": guest.user_id, "username": guest.username})
 
-    def change_password(self) -> Response:
-        return self._not_implemented()
+    # 3.1.15 Change Password
+    def change_password(self) -> Response | tuple[Response, int]:
+        user = self._auth_service.get_session_user(self._bearer_token())
+        if user is None:
+            return jsonify({"error": "You are not logged in."}), 401
+
+        data = self._json_body()
+        if not self._auth_service.change_password(user, data.get("oldPassword"), data.get("newPassword")):
+            return jsonify({"error": "Your current password is incorrect."}), 400
+
+        self._auth_service.logout(user)
+        return jsonify({"ok": True, "message": "Password changed. Log in with your new password."})
 
     def reset_password(self) -> Response:
         return self._not_implemented()

@@ -47,4 +47,5 @@ class OllamaRecipeGenerator(RecipeGenerator):
                 for item in result["ingredients"]
             ],
             steps=[RecipeStep(step["stepNumber"], step["instructionText"]) for step in result["steps"]],
+            cook_method=result.get("cookMethod"),
         )

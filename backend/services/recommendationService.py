@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from filters.calorie_filter import CalorieFilter
+from filters.cook_method_filter import CookMethodFilter
 from filters.difficulty_filter import DifficultyFilter
 from filters.spice_level_filter import SpiceLevelFilter
 
@@ -37,6 +38,10 @@ class RecommendationService:
         ]
 
         settings = query.generation_settings
+
+        cook_method = settings.get("cookMethod")
+        if isinstance(cook_method, str) and cook_method:
+            recipes = CookMethodFilter(cook_method).apply(recipes)
 
         min_calories = settings.get("minCalories")
         max_calories = settings.get("maxCalories")

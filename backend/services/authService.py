@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import threading
 from collections.abc import Callable
+from contextlib import suppress
 from typing import TypeVar
 from uuid import uuid4
 
@@ -283,9 +284,35 @@ class AuthService:
         old_password: str,
         new_password: str
     ) -> bool:
-        raise NotImplementedError(
-            "Password change integration is pending."
+        if not isinstance(old_password, str) or not old_password:
+            raise AuthServiceError("Enter your current password.", 400)
+        check_password(new_password)
+        if new_password == old_password:
+            raise AuthServiceError("Choose a password different from your current password.", 400)
+
+        return self._with_auth_client(
+            lambda auth: self._update_password(auth, user, old_password, new_password),
+            "Could not change your password. Check your current password and try again.",
         )
+
+    @staticmethod
+    def _update_password(auth: SyncGoTrueClient, user: User, old_password: str, new_password: str) -> bool:
+        try:
+            response = auth.sign_in_with_password({"email": user.email, "password": old_password})
+        except AuthApiError as error:
+            if error.code == "invalid_credentials":
+                return False
+            raise
+
+        try:
+            if response.session is None or response.user is None or response.user.id != user.user_id:
+                return False
+            auth.update_user({"password": new_password, "current_password": old_password})
+            return True
+        finally:
+            # The short-lived session is used only to authorize this update.
+            with suppress(AuthError, httpx.HTTPError):
+                auth.sign_out({"scope": "local"})
 
     def reset_password(self, email: str) -> bool:
         raise NotImplementedError(

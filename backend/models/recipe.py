@@ -1,10 +1,15 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, List, Literal, Optional
 
 if TYPE_CHECKING:
     from models.ingredient import Ingredient
     from models.recipe_step import RecipeStep
+
+
+# Keep these choices aligned with the Cook method selector on the homepage.
+CookMethod = Literal["Baking", "Frying", "Steaming", "Grilling", "Boiling", "No-cook"]
+
 
 class Recipe:
     def __init__(
@@ -21,6 +26,8 @@ class Recipe:
         spice_level: Optional[int],
         ingredients: List[Ingredient],
         steps: List[RecipeStep],
+        *,
+        cook_method: str | None = None,
     ) -> None:
         self._recipe_id: str = recipe_id
         self._title: str = title
@@ -34,6 +41,7 @@ class Recipe:
         self._spice_level: Optional[int] = spice_level  # 1 to 5
         self._ingredients: List[Ingredient] = ingredients
         self._steps: List[RecipeStep] = steps
+        self._cook_method = cook_method
 
     @property
     def recipe_id(self) -> str:
@@ -82,3 +90,7 @@ class Recipe:
     @property
     def steps(self) -> List[RecipeStep]:
         return self._steps
+
+    @property
+    def cook_method(self) -> str | None:
+        return self._cook_method

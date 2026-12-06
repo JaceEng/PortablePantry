@@ -7,7 +7,7 @@ from models.recipe_step import RecipeStep
 
 def recipe_to_json(recipe: Recipe) -> dict[str, Any]:
     """Serialize both searched and generated recipes for the frontend."""
-    return {
+    data = {
         "id": recipe.recipe_id,
         "title": recipe.title,
         "description": recipe.description,
@@ -27,6 +27,9 @@ def recipe_to_json(recipe: Recipe) -> dict[str, Any]:
             for step in recipe.steps
         ],
     }
+    if recipe.cook_method is not None:
+        data["cookMethod"] = recipe.cook_method
+    return data
 
 
 def recipe_from_json(data: dict[str, Any]) -> Recipe:
@@ -47,4 +50,5 @@ def recipe_from_json(data: dict[str, Any]) -> Recipe:
             for item in data["ingredients"]
         ],
         steps=[RecipeStep(step["stepNumber"], step["instructionText"]) for step in data["steps"]],
+        cook_method=data.get("cookMethod"),
     )

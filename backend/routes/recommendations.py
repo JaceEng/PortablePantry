@@ -9,7 +9,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from models.ingredient import Ingredient
-from models.recipe import Recipe
+from models.recipe import CookMethod, Recipe
 from models.recipe_data import recipe_to_json
 from models.recipe_query import RecipeQuery
 from services.recommendationService import RecommendationService
@@ -25,7 +25,7 @@ class GenerationFilters(BaseModel):
     allergies: list[str] | None = None
     dietary_restrictions: list[str] | None = None
     max_cook_time: int | None = Field(default=None, ge=1, strict=True)
-    cook_method: str | None = None
+    cook_method: CookMethod | None = None
     meal_type: str | None = None
     food_category: str | None = None
     cuisine: str | None = None
