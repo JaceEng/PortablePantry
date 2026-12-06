@@ -1,7 +1,11 @@
 
 from __future__ import annotations
 
+import re
+import smtplib
+import ssl
 from datetime import datetime, timezone
+from email.message import EmailMessage
 
 from models.user import User
 from models.recipe import Recipe
@@ -22,10 +26,27 @@ class UserRecipeService:
     MAX_STARS = 5
     MAX_NOTE_LENGTH = 2000  # matches maxlength on the recipe page's note box
 
+    _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
     def __init__(
-        self, user_recipe_repository: UserRecipeRepository
+        self,
+        user_recipe_repository: UserRecipeRepository,
+        smtp_host: str = "",
+        smtp_port: int = 587,
+        smtp_from: str = "",
+        smtp_username: str = "",
+        smtp_password: str = "",
+        smtp_starttls: bool = True
     ) -> None:
+        """The smtp_* settings (from backend/.env) are only needed for Share
+        Recipe. Without a host and a from address, sharing is not available."""
         self._user_recipe_repository = user_recipe_repository
+        self._smtp_host = smtp_host
+        self._smtp_port = smtp_port
+        self._smtp_from = smtp_from
+        self._smtp_username = smtp_username
+        self._smtp_password = smtp_password
+        self._smtp_starttls = smtp_starttls
 
     # 3.1.4 Save Recipes
     def save_recipe(self, user: User, recipe: Recipe) -> bool:
@@ -105,12 +126,21 @@ class UserRecipeService:
         )
         return True
 
+    # 3.1.17 Share Recipe
     def share_recipe(
         self, recipe: Recipe, email: str
     ) -> bool:
-        raise NotImplementedError(
-            "Recipe email sharing is pending."
-        )
+        """Emails the recipe's details to the given address. Raises
+        NotImplementedError when this server has no mail settings, ValueError
+        for an invalid address, and ConnectionError if the mail server cannot
+        be reached or refuses the message."""
+        if not self._smtp_host or not self._smtp_from:
+            raise NotImplementedError("Sharing by email is not set up on this server.")
+        if not isinstance(email, str) or len(email.strip()) > 254 or not self._EMAIL_PATTERN.match(email.strip()):
+            raise ValueError("Enter a valid email address to share with.")
+        subject = "Recipe: " + " ".join((recipe.title or "Untitled recipe").split())  # no line breaks in a header
+        self._send_email(email.strip(), subject, self._recipe_text(recipe))
+        return True
 
     def get_saved_recipes(self, user: User) -> list[Recipe]:
         return self._user_recipe_repository.find_saved(
@@ -137,6 +167,39 @@ class UserRecipeService:
 
     def is_completed(self, user: User, recipe: Recipe) -> bool:
         return self._contains(self.get_completed_recipes(user), recipe)
+
+    def _send_email(self, to_address: str, subject: str, body: str) -> None:
+        message = EmailMessage()
+        message["From"] = self._smtp_from
+        message["To"] = to_address
+        message["Subject"] = subject
+        message.set_content(body)
+        try:
+            with smtplib.SMTP(self._smtp_host, self._smtp_port, timeout=15) as smtp:
+                if self._smtp_starttls:
+                    smtp.starttls(context=ssl.create_default_context())
+                if self._smtp_username:
+                    smtp.login(self._smtp_username, self._smtp_password)
+                smtp.send_message(message)
+        except (smtplib.SMTPException, OSError) as error:
+            raise ConnectionError("Could not send the email.") from error
+
+    @staticmethod
+    def _recipe_text(recipe: Recipe) -> str:
+        """The recipe as plain text for the share email."""
+        lines = [recipe.title, ""]
+        if recipe.description:
+            lines += [recipe.description, ""]
+        lines.append(f"Servings: {recipe.servings}")
+        lines += ["", "Ingredients:"]
+        for item in recipe.ingredients:
+            amount = f"{item.quantity:g}" if item.quantity else ""
+            lines.append("- " + " ".join(part for part in (amount, item.unit, item.name) if part))
+        lines += ["", "Steps:"]
+        for step in sorted(recipe.steps, key=lambda s: s.step_number):
+            lines.append(f"{step.step_number}. {step.instruction_text}")
+        lines += ["", "Shared from Portable Pantry. Always check ingredients for allergens."]
+        return "\n".join(lines)
 
     @staticmethod
     def _contains(recipes: list[Recipe], recipe: Recipe) -> bool:

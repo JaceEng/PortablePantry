@@ -213,9 +213,12 @@ class IngredientList {
   #api = new ApiClient();
   #busy = false;
   #loaded = false;
+  #onEdited;
 
-  constructor(els) {
+  /** onEdited(oldName, newName) runs after an ingredient is renamed (3.1.23). */
+  constructor(els, onEdited = () => {}) {
     this.#els = els;
+    this.#onEdited = onEdited;
     els.form.addEventListener("submit", (event) => this.#submit(event));
     els.list.addEventListener("click", (event) => this.#onClick(event));
     this.render();
@@ -278,10 +281,14 @@ class IngredientList {
       if (raw === null) return;
       const name = this.#clean(raw);
       if (!name || this.#exists(name, index)) return this.#status("Enter a unique ingredient name.");
+      const oldName = item.name;
+      let edited = false;
       await this.#run(async () => {
         if (Session.isLoggedIn) this.#items = (await this.#api.put(path, { name })).ingredients;
         else item.name = name;
+        edited = true;
       });
+      if (edited && name !== oldName) this.#onEdited(oldName, name);
     } else if (action === "remove") {
       await this.#run(async () => {
         if (Session.isLoggedIn) this.#items = (await this.#api.delete(path)).ingredients;
@@ -534,7 +541,11 @@ class MenuController {
   constructor(button, panel, onLogout) {
     this.#button = button;
     this.#panel = panel;
-    this.#panel.addEventListener("click", (e) => { if (e.target.id === "logoutBtn") onLogout(); });
+    this.#panel.addEventListener("click", (e) => {
+      if (e.target.id === "logoutBtn") onLogout();
+      // Guests go back to the first screen, which has Log in and Create an account.
+      if (e.target.id === "loginLink") { Session.logOut(); location.reload(); }
+    });
     button.addEventListener("click", (e) => { e.stopPropagation(); this.#toggle(this.#panel.hidden); });
     document.addEventListener("click", () => this.#toggle(false));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") this.#toggle(false); });
@@ -546,7 +557,7 @@ class MenuController {
   render() {
     this.#panel.innerHTML = Session.isLoggedIn
       ? `<a href="account.html">Account</a><button type="button" id="logoutBtn">Log out</button>`
-      : `<a href="login.html">Log in</a><a href="signup.html">Sign up</a>`;
+      : `<button type="button" id="loginLink">Log in or sign up</button>`;
   }
 }
 
@@ -621,7 +632,7 @@ class AuthScreen {
         $("signupPassword").value = "";
         this.#callbacks.onAuthenticated();
       } else if (mode === "signup") {
-        this.#setMode("login", "Account created. Log in to continue.");
+        this.#setMode("login", reply.message || "Account created. Log in to continue.");
       } else {
         this.#status("The server accepted the login but sent no token.", true);
       }
@@ -649,12 +660,12 @@ class PantryApp {
     form: $("ingredientForm"), input: $("ingredientInput"), list: $("ingredientList"),
     status: $("ingredientStatus"), findBtn: $("searchListBtn"),
     empty: $("ingredientEmpty"), count: $("ingredientCount")
-  });
+  }, (oldName, newName) => this.#ingredientEdited(oldName, newName));
   #filters = new FilterPanel($("filtersPanel"));
   #results = new ResultsView({
     status: $("status"), grid: $("results"), regenerate: $("regenerateBtn"), generate: $("generateBtn")
   });
-  #menu = new MenuController($("menuBtn"), $("menu"), () => { Session.logOut(); location.reload(); });
+  #menu = new MenuController($("menuBtn"), $("menu"), () => this.#logout());
   #refine = new RefinePanel({
     root: $("refine"), categories: $("refineCategories"), allergies: $("refineAllergies"), diets: $("refineDiets"),
     missing: $("refineMissing"), customLimit: $("refineCustomLimit"), customMissing: $("refineCustomMissing"),
@@ -703,6 +714,14 @@ class PantryApp {
       this.#loadProfile();
       this.#loadRecommended();
     }
+  }
+
+  /** 3.1.13 Logout: ends the session on the server, then forgets it in this tab. */
+  async #logout() {
+    try { await this.#api.post("/api/auth/logout"); }
+    catch { /* Already logged out or offline: the tab still forgets the session. */ }
+    Session.logOut();
+    location.reload();
   }
 
   async #loadProfile() {
@@ -826,6 +845,20 @@ class PantryApp {
   #regenerate() {
     const view = this.#results.view;
     if (this.#lastQuery && view?.canRegenerate) this.#generate(this.#lastQuery.withShownRecipes(view.recipes));
+  }
+
+  /** 3.1.23 Edit Ingredients: refresh the recipe list that used the old ingredient.
+      Search results are searched again with the edited list. AI recipes take
+      minutes to make, so for those the user is asked to press Generate instead. */
+  #ingredientEdited(oldName, newName) {
+    const used = (names) => names?.some((n) => n.toLowerCase() === oldName.toLowerCase());
+    const view = this.#results.view;
+    if (!view || this.#busy) return;
+    if (!view.canRegenerate && used(this.#searchIngredients)) {
+      this.#search(this.#searchIngredients.map((n) => (n.toLowerCase() === oldName.toLowerCase() ? newName : n)));
+    } else if (view.canRegenerate && used(this.#lastQuery?.ingredients)) {
+      this.#results.status(`You changed ${oldName} to ${newName}. Press Generate to update these recipes.`);
+    }
   }
 
   /** Searches TheMealDB. Uses the search box (comma-separated), or the ingredient list if it is empty. */

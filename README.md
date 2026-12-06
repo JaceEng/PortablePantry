@@ -69,6 +69,10 @@ This is a class project for IT 326 (Team A) and is not intended for public relea
 
    Then apply [the user recipe migration](supabase/migrations/20261203000000_user_recipe_data.sql). It creates `saved_recipes`, `completed_recipes`, `recipe_ratings`, and `personal_notes` for saving, rating, noting, and completing recipes.
 
+   Then apply [the profile and pantry migration](supabase/migrations/20261204000000_user_profiles_and_pantries.sql). It creates `user_profiles` (username, email, display name) and `user_pantries` (saved and favorite ingredients, allergies, dietary restrictions) for accounts and the pantry. Passwords stay in Supabase Auth.
+
+   Optional: to let users share recipes by email, fill in the `SMTP_*` settings in `.env` (see `.env.example`). Without them the Share button answers that sharing is not set up.
+
 5. **Download the Ollama model**
    ```bash
    ollama pull llama3.1
