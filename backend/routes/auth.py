@@ -55,6 +55,10 @@ class AuthController:
             "/reset-password", view_func=self.reset_password,
             methods=["POST"]
         )
+        self.blueprint.add_url_rule(
+            "/reset-password/confirm", view_func=self.confirm_password_reset,
+            methods=["POST"]
+        )
 
         self.blueprint.register_error_handler(AuthServiceError, self._auth_error)
         self.blueprint.after_request(self._no_store)
@@ -118,7 +122,14 @@ class AuthController:
         return jsonify({"ok": True, "message": "Password changed. Log in with your new password."})
 
     def reset_password(self) -> Response:
-        return self._not_implemented()
+        data = self._json_body()
+        self._auth_service.reset_password(data.get("email"))
+        return jsonify({"message": "If an account matches that email, you will receive a password reset link."})
+
+    def confirm_password_reset(self) -> Response:
+        data = self._json_body()
+        self._auth_service.confirm_password_reset(data.get("tokenHash"), data.get("newPassword"))
+        return jsonify({"message": "Password reset. You can now log in with your new password."})
 
     # ----- Helpers -----
 

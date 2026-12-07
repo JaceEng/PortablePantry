@@ -91,6 +91,17 @@ This is a class project for IT 326 (Team A) and is not intended for public relea
 
 For member accounts, configure the Supabase settings above and enable email sign-up in the team's project. If the project requires email confirmation, confirm the address before logging in. Member APIs can use `GET /api/auth/me` with the login bearer token to look up the current user.
 
+### Password reset
+
+1. Set `PASSWORD_RESET_REDIRECT_URL` in `backend/.env` if you use a custom address. The default is `http://localhost:5000/reset-password.html`.
+2. Add that exact URL to the Supabase Auth redirect allow list. In the project's **Reset password** email template, use the following link.
+
+   ```html
+   <a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}">Reset password</a>
+   ```
+
+3. Open **Forgot password?** on the login page and test with a confirmed account that can receive Supabase Auth email. Password reset uses Supabase Auth email settings separately from the SMTP settings for sharing recipes. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
+
 ## Running Tests
 
 From the `backend` folder with the virtual environment active:
