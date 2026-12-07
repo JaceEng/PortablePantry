@@ -12,6 +12,7 @@ from supabase_auth import SyncGoTrueClient
 from supabase_auth.errors import AuthApiError, AuthError
 from supabase_auth.types import AuthResponse
 
+from config import Config
 from models.user import User
 from models.user_profile import UserProfile
 from models.pantry import Pantry
@@ -24,6 +25,7 @@ _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$")
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 72  # Supabase Auth (bcrypt) ignores characters after 72
+INVALID_RESET_LINK = "This password reset link is invalid or expired. Request a new link."
 
 
 class AuthServiceError(Exception):
@@ -315,6 +317,43 @@ class AuthService:
                 auth.sign_out({"scope": "local"})
 
     def reset_password(self, email: str) -> bool:
-        raise NotImplementedError(
-            "Password reset integration is pending."
+        email = clean_email(email)
+        self._with_auth_client(
+            lambda auth: self._send_password_reset_link(auth, email),
+            "Could not request a password reset. Check the email address and try again.",
         )
+        return True
+
+    @staticmethod
+    def _send_password_reset_link(auth: SyncGoTrueClient, email: str) -> None:
+        try:
+            auth.reset_password_for_email(email, {"redirect_to": Config.PASSWORD_RESET_REDIRECT_URL})
+        except AuthApiError as error:
+            # Keep the response the same for existing and unknown email addresses.
+            if error.code not in ("user_not_found", "over_email_send_rate_limit"):
+                raise
+
+    def confirm_password_reset(self, token_hash: str, new_password: str) -> None:
+        if not isinstance(token_hash, str) or not token_hash.strip():
+            raise AuthServiceError(INVALID_RESET_LINK, 400)
+        check_password(new_password)
+        self._with_auth_client(
+            lambda auth: self._reset_with_recovery_link(auth, token_hash, new_password),
+            "Could not reset your password. Request a new link and try again.",
+        )
+
+    @staticmethod
+    def _reset_with_recovery_link(auth: SyncGoTrueClient, token_hash: str, new_password: str) -> None:
+        try:
+            response = auth.verify_otp({"token_hash": token_hash, "type": "recovery"})
+        except AuthApiError as error:
+            if error.code in ("otp_expired", "invalid_credentials", "validation_failed"):
+                raise AuthServiceError(INVALID_RESET_LINK, 400) from error
+            raise
+        if response.session is None:
+            raise AuthServiceError(INVALID_RESET_LINK, 400)
+        try:
+            auth.update_user({"password": new_password})
+        finally:
+            with suppress(AuthError, httpx.HTTPError):
+                auth.sign_out({"scope": "local"})

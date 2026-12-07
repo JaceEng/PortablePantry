@@ -29,10 +29,10 @@ class Config:
     SECRET_KEY = os.getenv("FLASK_SECRET_KEY", "dev-only-change-me")
     DEBUG = os.getenv("FLASK_DEBUG", "0") =="1"
     PORT = int(os.getenv("PORT", 5000))
+    PASSWORD_RESET_REDIRECT_URL = os.getenv("PASSWORD_RESET_REDIRECT_URL") or f"http://localhost:{PORT}/reset-password.html"
 
     @classmethod
     def missing_settings(cls):
         """Names of required settings that are empty."""
         required = ["SUPABASE_URL", "SUPABASE_KEY"]
         return [name for name in required if not getattr(cls,name)]
-    
